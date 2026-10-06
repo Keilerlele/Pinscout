@@ -23,6 +23,32 @@ const rangPunkteConfig = require('./config/rang_punkte.json');
 const EINSTELLUNGEN_PFAD = path.join(__dirname, 'config', 'einstellungen.json');
 const BEGRIFFE_PFAD = path.join(__dirname, 'config', 'begriffe.json');
 
+// Minimale eigene .env-Unterstuetzung, identisch zu vision.js (dort
+// ausfuehrlich kommentiert) - noetig fuer die Memecutter-Zugangsdaten unten.
+function envDateiLaden(pfad) {
+  if (!fs.existsSync(pfad)) return;
+  for (const zeile of fs.readFileSync(pfad, 'utf8').split('\n')) {
+    const getrimmt = zeile.trim();
+    if (!getrimmt || getrimmt.startsWith('#')) continue;
+    const gleichheitsIndex = getrimmt.indexOf('=');
+    if (gleichheitsIndex === -1) continue;
+    const schluessel = getrimmt.slice(0, gleichheitsIndex).trim();
+    const wert = getrimmt.slice(gleichheitsIndex + 1).trim();
+    if (!(schluessel in process.env)) process.env[schluessel] = wert;
+  }
+}
+envDateiLaden(path.join(__dirname, '.env'));
+
+// Schritt 2 (Zuordnen-Dialog): Zugangsdaten fuer den Memecutter-Server
+// liegen NUR hier im Backend (.env, gitignored) - die Oberflaeche (public/
+// index.html) sieht sie nie, jeder Zugriff laeuft ausschliesslich ueber
+// diesen Prozess als Mittelsmann (siehe /api/memecutter/slots,
+// /api/meme/:id/zuordnen unten).
+const MEMETOOL_URL = process.env.MEMETOOL_URL || 'http://127.0.0.1:8080';
+function memetoolAuthHeader() {
+  return 'Basic ' + Buffer.from(`${process.env.MEMETOOL_WEB_USER}:${process.env.MEMETOOL_WEB_PASS}`).toString('base64');
+}
+
 const conn = dbMod.oeffneDatenbank();
 const app = express();
 app.use(express.json());
@@ -465,6 +491,76 @@ app.post('/api/meme/:id/sprache', (req, res) => {
   const stufe = Math.max(1, rohStufe - abzug);
   dbMod.endbewertungErgebnisSetzen(conn, pinId, { rang: null, punkte: stufe, punkteVorlaeufig: false });
   res.json({ ok: true, sprache: neueSprache, punkte: stufe });
+});
+
+// ============================================================
+// Schritt 2: "Zuordnen" - Import eines Pins als Meme in den Memecutter
+// ============================================================
+
+// Read-only Proxy auf memetool /api/mc/slots - die Oberflaeche braucht die
+// Slot-Liste (Thema/base, voll/nicht voll) fuer die Zuordnen-Vorschlaege,
+// bekommt aber nie die Memecutter-Zugangsdaten zu Gesicht.
+app.get('/api/memecutter/slots', async (req, res) => {
+  try {
+    const r = await fetch(`${MEMETOOL_URL}/api/mc/slots`, { headers: { authorization: memetoolAuthHeader() } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const d = await r.json();
+    res.json(d);
+  } catch (e) {
+    res.status(502).json({ ok: false, fehler: `Memecutter nicht erreichbar: ${e.message}` });
+  }
+});
+
+// Importiert den Pin als neues Meme in den gewaehlten (bestehenden ODER
+// neuen) Memecutter-Slot - EIN Server-zu-Server-Aufruf an memetools
+// atomaren Import-Endpunkt (siehe dort: import-meme, nichts wird halb
+// angelegt). Body: { slotId ODER newSlot:{name,base,part}, stufe }.
+// Schritt 2.5: markiert den Pin erst NACH einer bestaetigten Server-Antwort
+// als verwendet (dbMod.memeVerwendetSetzen) - bei jedem Fehler bleibt der
+// Pin unangetastet "unbenutzt" und kann erneut versucht werden. Doppelter
+// Import desselben Pins ist zusaetzlich durch memetools eigene
+// herkunftUrl-Pruefung abgesichert (doppelter Boden).
+app.post('/api/meme/:id/zuordnen', async (req, res) => {
+  const pinId = req.params.id;
+  const { slotId, newSlot, stufe } = req.body || {};
+  if (!slotId && !newSlot) return res.status(400).json({ ok: false, fehler: 'slotId oder newSlot fehlt.' });
+  const stufeZahl = Math.max(1, Math.min(10, Math.round(Number(stufe) || 5)));
+
+  const pin = dbMod.pinHolen(conn, pinId);
+  if (!pin) return res.status(404).json({ ok: false, fehler: 'Pin nicht gefunden.' });
+  if (pin.verwendet) return res.status(409).json({ ok: false, fehler: 'Pin ist bereits zugeordnet/verwendet.' });
+  if (!pin.dateipfad || !fs.existsSync(pin.dateipfad)) {
+    return res.status(409).json({ ok: false, fehler: 'Keine Bilddatei fuer diesen Pin vorhanden.' });
+  }
+
+  let imgDataUrl, mime;
+  try {
+    const buffer = fs.readFileSync(pin.dateipfad);
+    const endung = path.extname(pin.dateipfad).toLowerCase();
+    mime = endung === '.png' ? 'image/png' : endung === '.webp' ? 'image/webp' : 'image/jpeg';
+    imgDataUrl = `data:${mime};base64,${buffer.toString('base64')}`;
+  } catch (e) {
+    return res.status(500).json({ ok: false, fehler: `Bilddatei konnte nicht gelesen werden: ${e.message}` });
+  }
+
+  const tags = tagsSicherParsen(pin.tags_json);
+  try {
+    const r = await fetch(`${MEMETOOL_URL}/api/mc/import-meme`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: memetoolAuthHeader() },
+      body: JSON.stringify({
+        slotId, newSlot, img: imgDataUrl, mime, rating: stufeZahl,
+        theme: tags?.thema || null, herkunftUrl: pinDetailUrl(pinId),
+      }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) throw new Error(d.error || d.fehler || `HTTP ${r.status}`);
+    dbMod.memeVerwendetSetzen(conn, pinId, true);
+    res.json({ ok: true, memeId: d.memeId, slotId: d.slotId, slot: d.slot });
+  } catch (e) {
+    fehler(`Zuordnen fuer Pin ${pinId} fehlgeschlagen: ${e.message}`);
+    res.status(502).json({ ok: false, fehler: `Import in Memecutter fehlgeschlagen: ${e.message}` });
+  }
 });
 
 // ============================================================

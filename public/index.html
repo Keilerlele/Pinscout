@@ -94,6 +94,22 @@
   .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(0,0,0,.5); color: #fff; border: none; font-size: 28px; padding: 10px 14px; cursor: pointer; border-radius: 8px; line-height: 1; }
   .lb-nav.links { left: 16px; } .lb-nav.rechts { right: 16px; }
 
+  /* Schritt 2 - Zuordnen-Dialog */
+  #zuordnendlg { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; align-items: center; justify-content: center; z-index: 200; padding: 24px; }
+  #zuordnendlg.offen { display: flex; }
+  .zd-inner { position: relative; background: var(--panel); border-radius: 12px; padding: 20px; width: 460px; max-width: 92vw; max-height: 86vh; overflow-y: auto; }
+  .zd-schliessen { position: absolute; top: 12px; right: 14px; font-size: 22px; color: var(--dim); cursor: pointer; background: none; border: none; }
+  .zd-stufe-zeile { margin: 10px 0 14px; display: flex; align-items: center; gap: 8px; }
+  .zd-stufe-zeile input { width: 60px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-size: 16px; text-align: center; }
+  .zd-opt { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 6px; cursor: pointer; font-size: 13.5px; }
+  .zd-opt:hover:not(:disabled) { border-color: var(--mint); }
+  .zd-opt.vorschlag { border-color: var(--banana); background: #2a2410; }
+  .zd-opt:disabled { opacity: .45; cursor: not-allowed; }
+  .zd-opt .zd-meta { color: var(--dim); font-size: 12px; white-space: nowrap; margin-left: 10px; }
+  .zd-neu-zeile { display: flex; gap: 6px; margin-top: 10px; }
+  .zd-neu-zeile input { flex: 1; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  .zd-neu-zeile button, .zd-stufe-zeile .zd-hinweis { font-size: 12.5px; }
+
   /* Punkt 5 - Durchgeh-Modus */
   #durchgehen { position: fixed; inset: 0; background: var(--bg); z-index: 150; display: none; flex-direction: column; align-items: center; justify-content: center; }
   #durchgehen.aktiv { display: flex; }
@@ -207,7 +223,8 @@
     <div class="lb-info">
       <dl id="lb_details"></dl>
       <div class="lb-aktionen">
-        <button data-akt="verwendet" title="Verwendet (V)">✓ Verwendet</button>
+        <button data-akt="verwendet" title="Verwendet (V)" style="display:none">✓ Verwendet</button>
+        <button data-akt="zuordnen" title="Zuordnen - in einen Memecutter-Slot importieren (V)">📥 Zuordnen</button>
         <button data-akt="aussortiert" title="Aussortiert (A)">✕ Raus</button>
         <button data-akt="schon_verwendet" title="Schon verwendet (B)">↺ Schon verwendet</button>
         <button data-akt="stern" id="lb_stern" title="Stern (S)">★ Stern</button>
@@ -219,10 +236,27 @@
   </div>
 </div>
 
+<div id="zuordnendlg">
+  <div class="zd-inner">
+    <button class="zd-schliessen" id="zd_schliessen" title="Abbrechen (Esc)">✕</button>
+    <h3 id="zd_titel" style="margin-top:0">Zuordnen</h3>
+    <div class="zd-stufe-zeile">
+      <label>Stufe: <input type="number" id="zd_stufe" min="1" max="10"></label>
+      <span class="zd-hinweis st-dim">per Zahlentaste (1-9, 0=10) oder Klick änderbar</span>
+    </div>
+    <div id="zd_liste"></div>
+    <div class="zd-neu-zeile">
+      <input type="text" id="zd_neu_name" placeholder="Neues Thema/Slot-Name">
+      <button id="zd_neu_btn">+ Neuer Slot</button>
+    </div>
+    <div id="zd_status" class="st-dim" style="margin-top:8px"></div>
+  </div>
+</div>
+
 <div id="durchgehen">
   <div class="dg-status" id="dg_status"></div>
   <div class="dg-bild-wrap"><img id="dg_bild" src="" alt=""></div>
-  <div class="dg-hint">V Verwendet · A Raus · B Schon verwendet · S Stern · Z Rückgängig · Esc Beenden</div>
+  <div class="dg-hint">V Zuordnen · A Raus · B Schon verwendet · S Stern · Z Rückgängig · Esc Beenden</div>
 </div>
 
 <script>
@@ -379,7 +413,8 @@ function memeKachelHtml(m, index) {
         <span>${m.sprache_im_bild || '–'}</span>
       </div>
       <div class="kachel-aktionen">
-        <button data-akt="verwendet" title="Verwendet (V)">✓</button>
+        <button data-akt="verwendet" title="Verwendet (V)" style="display:none">✓</button>
+        <button data-akt="zuordnen" title="Zuordnen - in einen Memecutter-Slot importieren (V)">📥</button>
         <button data-akt="aussortiert" title="Aussortiert (A)">✕</button>
         <button data-akt="schon_verwendet" title="Schon verwendet (B)">↺</button>
         <button data-akt="stern" class="${m.stern ? 'on' : ''}" title="Stern (S)">★</button>
@@ -572,6 +607,134 @@ async function aktionSprache(meme) {
   } catch (e) { alert('Fehler: ' + e.message); }
 }
 
+// ============================================================
+// Schritt 2 - Zuordnen-Dialog (ersetzt "Verwendet": statt nur zu markieren,
+// wird der Pin direkt als neues Meme in einen gewaehlten Memecutter-Slot
+// importiert). herkunft ist 'raster'|'lightbox'|'durchgehen' - steuert nur,
+// wohin nach einem erfolgreichen Zuordnen weitergesprungen wird.
+// ============================================================
+const ZD = { offen: false, meme: null, herkunft: null, slots: [], vorschlagSlotId: null };
+
+function zdThemaSchluessel(meme) {
+  return (meme.thema || '').trim().toLowerCase() || null;
+}
+
+async function zdOeffnen(meme, herkunft) {
+  if (!meme) return;
+  if (meme.verwendet) { toastZeigen('Dieser Pin ist schon zugeordnet.', () => {}); return; }
+  ZD.meme = meme; ZD.herkunft = herkunft; ZD.offen = true; ZD.slots = []; ZD.vorschlagSlotId = null;
+  document.getElementById('zd_titel').textContent = `"${(meme.kurzbeschreibung || meme.thema || 'Meme').slice(0, 50)}" zuordnen`;
+  document.getElementById('zd_stufe').value = meme.punkte ?? 5;
+  document.getElementById('zd_neu_name').value = '';
+  document.getElementById('zd_liste').innerHTML = '';
+  document.getElementById('zd_status').textContent = 'Lade Memecutter-Slots…';
+  document.getElementById('zuordnendlg').classList.add('offen');
+  try {
+    const r = await fetch('/api/memecutter/slots');
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.fehler || 'HTTP ' + r.status);
+    ZD.slots = d.slots || [];
+    zdRendern();
+  } catch (e) {
+    document.getElementById('zd_status').textContent = 'Fehler beim Laden der Slots: ' + e.message;
+  }
+}
+
+function zdSchliessen() {
+  ZD.offen = false; ZD.meme = null;
+  document.getElementById('zuordnendlg').classList.remove('offen');
+}
+
+function zdRendern() {
+  const base = zdThemaSchluessel(ZD.meme);
+  // Ein "done" Slot ist im Memecutter bereits fertig geschnitten (siehe
+  // dort: openMoveDialog() schliesst !s.full && !s.done gleichermassen aus)
+  // - ein neues Meme hinzuzufuegen haette dort keinen sichtbaren Effekt
+  // mehr. Zaehlt hier wie "voll": nicht vorschlagbar, aber sichtbar+markiert.
+  const gesperrt = (s) => !!s.full || !!s.done;
+  // Vorschlag (2.2): passendes Thema + ein Slot dieses Themas, der noch
+  // nicht voll/fertig ist. Gibt es keinen, bleibt vorschlagSlotId null -
+  // "Neuer Slot" wird dann der implizite Vorschlag (siehe zdEnterBestaetigen).
+  const passende = ZD.slots.filter(s => s.base === base && !gesperrt(s));
+  ZD.vorschlagSlotId = passende[0]?.id ?? null;
+  document.getElementById('zd_status').textContent = '';
+  // Sortierung: Vorschlag zuerst, dann frei, dann voll/fertig (2.2: "Volle
+  // Slots sichtbar, aber markiert" - nicht einfach weggelassen wie im
+  // Memecutter-eigenen Verschieben-Dialog).
+  const sortiert = [...ZD.slots].sort((a, b) => {
+    if (a.id === ZD.vorschlagSlotId) return -1;
+    if (b.id === ZD.vorschlagSlotId) return 1;
+    if (gesperrt(a) !== gesperrt(b)) return gesperrt(a) ? 1 : -1;
+    return a.name.localeCompare(b.name);
+  });
+  document.getElementById('zd_liste').innerHTML = sortiert.map(s => `
+    <button class="zd-opt ${s.id === ZD.vorschlagSlotId ? 'vorschlag' : ''}" ${gesperrt(s) ? 'disabled' : ''} data-slotid="${s.id}">
+      <span>${s.id === ZD.vorschlagSlotId ? '⭐ ' : ''}${s.name}</span>
+      <span class="zd-meta">${s.memes} Memes${s.full ? ' · VOLL' : s.done ? ' · FERTIG' : ''}</span>
+    </button>
+  `).join('') || '<div class="st-dim">Noch keine Slots im Memecutter vorhanden</div>';
+  // "Neuer Slot"-Feld mit dem erkannten Thema vorbelegen, wenn es noch
+  // keinen passenden freien Slot gibt - sonst leer (der Nutzer tippt nur,
+  // wenn er WIRKLICH einen zusaetzlichen neuen Slot will).
+  if (!ZD.vorschlagSlotId && base) document.getElementById('zd_neu_name').value = ZD.meme.thema;
+}
+
+// Klick ins Stufe-Feld waehlt den gesamten Inhalt aus - sonst wuerde ein
+// getippter Ziffer an "10" angehaengt ("107") statt es zu ersetzen. Das
+// globale Zahlentasten-Kuerzel (siehe Tastatur-Handler oben) funktioniert
+// davon unabhaengig IMMER, solange das Feld NICHT fokussiert ist.
+document.getElementById('zd_stufe').addEventListener('focus', (e) => e.target.select());
+document.getElementById('zd_schliessen').addEventListener('click', zdSchliessen);
+document.getElementById('zuordnendlg').addEventListener('click', (e) => {
+  if (e.target.id === 'zuordnendlg') zdSchliessen(); // Klick auf den Hintergrund
+});
+document.getElementById('zd_liste').addEventListener('click', (e) => {
+  const btn = e.target.closest('.zd-opt');
+  if (!btn || btn.disabled) return;
+  zdBestaetigen({ slotId: btn.dataset.slotid });
+});
+document.getElementById('zd_neu_btn').addEventListener('click', () => zdNeuerSlotBestaetigen());
+
+// Enter (ausserhalb von #zd_neu_name, siehe Tastatur-Handler oben):
+// uebernimmt den markierten Vorschlag, oder - falls keiner existiert - legt
+// einen neuen Slot mit dem vorbelegten Thema-Namen an (2.3: "Enter =
+// Vorschlag uebernehmen").
+function zdEnterBestaetigen() {
+  if (ZD.vorschlagSlotId) zdBestaetigen({ slotId: ZD.vorschlagSlotId });
+  else zdNeuerSlotBestaetigen();
+}
+
+function zdNeuerSlotBestaetigen() {
+  const name = document.getElementById('zd_neu_name').value.trim();
+  if (!name) { document.getElementById('zd_status').textContent = 'Bitte einen Namen fuer den neuen Slot eingeben.'; return; }
+  const base = name.toLowerCase();
+  const vorhandene = ZD.slots.filter(s => s.base === base);
+  const part = vorhandene.length ? Math.max(...vorhandene.map(s => s.part || 1)) + 1 : 1;
+  const slotName = part > 1 ? `${name} Pt. ${part}` : name;
+  zdBestaetigen({ newSlot: { name: slotName, base, part } });
+}
+
+async function zdBestaetigen(ziel) {
+  const meme = ZD.meme, herkunft = ZD.herkunft;
+  if (!meme) return;
+  const stufe = Math.max(1, Math.min(10, Number(document.getElementById('zd_stufe').value) || 5));
+  document.getElementById('zd_status').textContent = 'Wird importiert…';
+  try {
+    const antwort = await apiPost(`/api/meme/${encodeURIComponent(meme.pin_id)}/zuordnen`, { ...ziel, stufe });
+    meme.verwendet = true;
+    zdSchliessen();
+    kachelAusblenden(meme.pin_id);
+    toastZeigen(`In Memecutter-Slot "${antwort.slot?.name || '?'}" importiert (Stufe ${stufe}).`, () => {});
+    if (herkunft === 'durchgehen') { DG.letzterIndex = DG.index; DG.entschiedenAnzahl++; await durchgehenWeiter(); }
+    else if (herkunft === 'lightbox') {
+      const naechster = await naechsterVerfuegbarerIndex(LB.index);
+      if (naechster === -1) lightboxSchliessen(); else { LB.index = naechster; lightboxRendern(); }
+    }
+  } catch (e) {
+    document.getElementById('zd_status').textContent = 'Fehler: ' + e.message;
+  }
+}
+
 // Punkt 6: navigator.clipboard existiert nur in sicherem Kontext (HTTPS/
 // localhost) - ueber reine HTTP-IP ist es schlicht undefined, der Browser
 // blockiert den Zugriff komplett. Ausweichweg statt Fehlermeldung: Bild in
@@ -644,6 +807,7 @@ document.getElementById('raster').addEventListener('click', (e) => {
   if (btn) {
     ST.ausgewaehlt = index; auswahlAnzeigen();
     if (btn.dataset.akt === 'verwendet') aktionVerwendet(meme);
+    else if (btn.dataset.akt === 'zuordnen') zdOeffnen(meme, 'raster');
     else if (btn.dataset.akt === 'aussortiert') aktionAussortiert(meme);
     else if (btn.dataset.akt === 'schon_verwendet') aktionSchonVerwendet(meme);
     else if (btn.dataset.akt === 'stern') aktionStern(meme);
@@ -658,12 +822,24 @@ document.getElementById('raster').addEventListener('click', (e) => {
 // ============================================================
 document.addEventListener('keydown', (e) => {
   const aktiv = document.activeElement;
+  // Schritt 2: der Zuordnen-Dialog hat Vorrang vor ALLEM anderen (auch vor
+  // Durchgehen/Lightbox, aus denen heraus er geoeffnet werden kann).
+  if (ZD.offen) {
+    if (e.key === 'Escape') { zdSchliessen(); e.preventDefault(); return; }
+    if (e.key === 'Enter' && aktiv?.id !== 'zd_neu_name') { zdEnterBestaetigen(); e.preventDefault(); return; }
+    if (aktiv && ['INPUT', 'SELECT', 'TEXTAREA'].includes(aktiv.tagName)) return;
+    if (/^[0-9]$/.test(e.key)) {
+      document.getElementById('zd_stufe').value = e.key === '0' ? 10 : e.key;
+      e.preventDefault();
+    }
+    return;
+  }
   if (aktiv && ['INPUT', 'SELECT', 'TEXTAREA'].includes(aktiv.tagName)) return;
   // Durchgeh-Modus (Punkt 5) hat Vorrang vor allem anderen - dort gibt es
   // sowieso kein sichtbares Raster/keine Lightbox gleichzeitig.
   if (DG.aktiv) {
     if (e.key === 'Escape') { durchgehenBeenden(); e.preventDefault(); }
-    else if (['v', 'V'].includes(e.key)) { e.preventDefault(); durchgehenAktion(aktionVerwendet); }
+    else if (['v', 'V'].includes(e.key)) { e.preventDefault(); zdOeffnen(ST.memes[DG.index], 'durchgehen'); }
     else if (['a', 'A'].includes(e.key)) { e.preventDefault(); durchgehenAktion(aktionAussortiert); }
     else if (['b', 'B'].includes(e.key)) { e.preventDefault(); durchgehenAktion(aktionSchonVerwendet); }
     else if (['s', 'S'].includes(e.key)) { e.preventDefault(); durchgehenAktion(aktionStern); }
@@ -676,7 +852,7 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { lightboxSchliessen(); e.preventDefault(); }
     else if (e.key === 'ArrowRight') { lightboxWeiter(1); e.preventDefault(); }
     else if (e.key === 'ArrowLeft') { lightboxWeiter(-1); e.preventDefault(); }
-    else if (['v', 'V'].includes(e.key)) lightboxAktionUndWeiter(aktionVerwendet, ST.memes[LB.index]);
+    else if (['v', 'V'].includes(e.key)) zdOeffnen(ST.memes[LB.index], 'lightbox');
     else if (['a', 'A'].includes(e.key)) lightboxAktionUndWeiter(aktionAussortiert, ST.memes[LB.index]);
     else if (['b', 'B'].includes(e.key)) lightboxAktionUndWeiter(aktionSchonVerwendet, ST.memes[LB.index]);
     else if (['s', 'S'].includes(e.key)) lightboxAktionUndWeiter(aktionStern, ST.memes[LB.index]);
@@ -685,7 +861,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'ArrowRight') { naechstesAuswaehlen(1); e.preventDefault(); }
   else if (e.key === 'ArrowLeft') { naechstesAuswaehlen(-1); e.preventDefault(); }
-  else if (ST.ausgewaehlt >= 0 && ['v', 'V'].includes(e.key)) aktionVerwendet(ST.memes[ST.ausgewaehlt]);
+  else if (ST.ausgewaehlt >= 0 && ['v', 'V'].includes(e.key)) zdOeffnen(ST.memes[ST.ausgewaehlt], 'raster');
   else if (ST.ausgewaehlt >= 0 && ['a', 'A'].includes(e.key)) aktionAussortiert(ST.memes[ST.ausgewaehlt]);
   else if (ST.ausgewaehlt >= 0 && ['b', 'B'].includes(e.key)) aktionSchonVerwendet(ST.memes[ST.ausgewaehlt]);
   else if (ST.ausgewaehlt >= 0 && ['s', 'S'].includes(e.key)) aktionStern(ST.memes[ST.ausgewaehlt]);
@@ -781,6 +957,7 @@ document.querySelector('.lb-aktionen').addEventListener('click', (e) => {
   const meme = ST.memes[LB.index];
   if (!meme) return;
   if (btn.dataset.akt === 'verwendet') lightboxAktionUndWeiter(aktionVerwendet, meme);
+  else if (btn.dataset.akt === 'zuordnen') zdOeffnen(meme, 'lightbox');
   else if (btn.dataset.akt === 'aussortiert') lightboxAktionUndWeiter(aktionAussortiert, meme);
   else if (btn.dataset.akt === 'schon_verwendet') lightboxAktionUndWeiter(aktionSchonVerwendet, meme);
   else if (btn.dataset.akt === 'stern') lightboxAktionUndWeiter(aktionStern, meme);
