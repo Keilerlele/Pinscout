@@ -7,6 +7,7 @@
 
 const path = require('path');
 const Database = require('better-sqlite3');
+const lernen = require('./lernen');
 
 const DB_PFAD = path.join(__dirname, '..', 'pins.db');
 
@@ -775,10 +776,30 @@ function memesBedingungenBauen(filter = {}) {
   return { bedingungen, params };
 }
 
+// Schritt 3.2: "gelernt" ist kein SQL-ORDER-BY wie die anderen Sortierungen
+// (siehe SORT_SPALTEN) - die Bewertung kommt aus lernen.js (JS-Funktion je
+// Pin), deshalb hier ein eigener Pfad: alle gefilterten Pins laden, bewerten,
+// in JS sortieren, DANACH erst Limit/Offset anwenden. Bei der aktuellen
+// Groessenordnung (wenige tausend Pins) unproblematisch. Trainiert bei jedem
+// Aufruf frisch auf dem aktuellen Entscheidungsstand (keine Zwischenspeicherung -
+// bei Pinscouts Nutzungsumfang ist das schnell genug und immer aktuell).
+function memesNachGelerntSortieren(db, bedingungen, params, limit, offset) {
+  const kandidaten = db.prepare(`SELECT * FROM pins WHERE ${bedingungen.join(' AND ')}`).all(...params);
+  const entscheidungen = db.prepare(`
+    SELECT herzen, sprache_im_bild, quelle, tags_json, verwendet, schon_verwendet, aussortiert
+    FROM pins WHERE status = 'angenommen' AND (verwendet = 1 OR schon_verwendet = 1 OR aussortiert = 1)
+  `).all();
+  const modell = lernen.trainiere(entscheidungen);
+  const bewertet = kandidaten.map((pin) => ({ pin, score: lernen.bewerte(pin, modell) }));
+  bewertet.sort((a, b) => b.score - a.score);
+  return bewertet.slice(offset, offset + limit).map((x) => x.pin);
+}
+
 // Das Raster: angenommene, nicht aussortierte Memes, gefiltert+sortiert+
 // paginiert. filter-Felder sind alle optional (undefined/'' = kein Filter).
 function memesAbfragen(db, { sort, filter = {}, limit, offset }) {
   const { bedingungen, params } = memesBedingungenBauen(filter);
+  if (sort === 'gelernt') return memesNachGelerntSortieren(db, bedingungen, params, limit, offset);
   const orderBy = SORT_SPALTEN[sort] || SORT_SPALTEN.punkte;
   const sql = `
     SELECT * FROM pins
