@@ -15,9 +15,13 @@ werden (seit dem Umbau, siehe unten) direkt in den Memecutter
   robust gegen Layout-Aenderungen. Danach Vorfilter (Herzen, `src/pipeline.js`),
   Download, Duplikat-Pruefung (`src/bild.js`, perceptual hash).
 - **`pinscout-vision`** (`vision.js`) - eigener, unabhaengiger Prozess, kein
-  Browser. Bilderkennung ueber Claude Haiku Vision (`src/klassifizierung.js`)
-  + Endbewertung/Ranking (`src/endbewertung.js`) + Verschieben nach
-  `ausgabe/NNNN/` (`src/ablage.js`).
+  Browser. Bilderkennung ueber Claude Haiku Vision (`src/klassifizierung.js`,
+  liefert u.a. `original_text` = woertlicher Bildtext) + Endbewertung/Ranking
+  (`src/endbewertung.js`) + Verschieben nach `ausgabe/NNNN/` (`src/ablage.js`).
+  Die Sprache (`sprache_im_bild`) wird NICHT von der KI geschaetzt, sondern
+  deterministisch aus `original_text` bestimmt (`src/sprache.js`, franc@5
+  n-Gramm-Erkennung, Kandidaten-Whitelist auf ~15 Sprachen eingeschraenkt,
+  siehe "Feste Regeln" #6).
 - **`pinscout-web`** (`web.js`) - Weboberflaeche, Port 8090, Basic Auth
   (`config/einstellungen.json`: `webBenutzername`/`webPasswort` - NICHT in
   `.env`, siehe "Offene Punkte"). Oeffentlicher Zugriff ueber den
@@ -69,6 +73,11 @@ Eine `pins`-Tabelle, ein Pin durchlaeuft Status-Werte wie `gesammelt` ->
 `angenommen` (= erfolgreich nach `ausgabe/` verschoben). Dazu
 `warteschlange` (manuell angestossene Einzel-Suchbegriffe/Auftraege),
 `laeufe` (abgeschlossene Sammel-Durchlaeufe), `laufsteuerung` (Abbruch-Flag).
+`sprache_im_bild` kann seit Schritt B1 auch `'unklar'` sein (zu wenig Text/
+franc unsicher, siehe "Feste Regeln" #6) - solche Pins bekommen zusaetzlich
+`sprache_pruefen=1` und werden in Stufe 1 statt ueber `stufeFuerHerzen`
+eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
+(setzt `sprache_pruefen` wieder auf 0).
 
 ## Ablage
 
@@ -113,6 +122,51 @@ Eine `pins`-Tabelle, ein Pin durchlaeuft Status-Werte wie `gesammelt` ->
    istHeutigerSammlerLaufSchonGestartet`). **Testen ausschliesslich mit
    Mocks/simulierten Antworten (siehe Git-Historie fuer das Testskript),
    NIE gegen die echte Pinterest-Seite.**
+6. **Sprache wird NIE von der Bilderkennungs-KI selbst geschaetzt**
+   (`sprache_im_bild`) - nur deterministisch aus dem woertlichen
+   `original_text`-Feld per `src/sprache.js: spracheAusTextErmitteln()`
+   (franc@5, `only:`-Whitelist auf die in `KANDIDATEN` gelisteten Sprachen
+   beschraenkt - ohne Whitelist spielt franc bei kurzen Texten gegen ~400
+   Sprachen und liefert zu oft Zufallstreffer). Unter `sprachMinWoerter`
+   (Default 3, `config/einstellungen.json`) oder franc-Ergebnis `'und'`
+   (unbestimmt) -> `'unklar'`, nie raten. Nicht `de`/`en` -> `'andere'`.
+   Grund: die KI selbst war bei kurzen/gemischten Bildtexten unzuverlaessig,
+   eine separate deterministische Bibliothek ist nachvollziehbar und ohne
+   Zusatzkosten pro Pin nachpruefbar.
+7. **Bild-Downloads in HEIC/HEIF/AVIF werden automatisch konvertiert, nicht
+   verworfen.** `src/bild.js: bildHerunterladenUndHashen()` versucht zuerst
+   `phash()` direkt: scheitert das mit einem HEIF/Format-Fehler, wird ueber
+   `ffmpeg` (dynamisch gegen die System-`libheif` gelinkt, ANDERS als
+   `sharp`, siehe unten) in ein PNG umgewandelt und `phash()` erneut
+   versucht - **immer per temporaerer Datei, NIE per stdin/stdout-Pipe**
+   (HEIC/HEIF ist intern ein "Grid" aus Kacheln, ffmpeg braucht dafuer
+   seekbaren Datei-Zugriff, "non seekable input" bei Pipes). `sharp`
+   selbst kann hierfuer NICHT ertuechtigt werden - `node_modules/@img/
+   sharp-libvips-*` bringt ein komplett statisch gebundenes libvips/libheif
+   mit, voellig unabhaengig von system-installierten Paketen (`apt install
+   libheif-plugin-libde265` hat nachweislich KEINEN Effekt auf sharp).
+
+## Weboberflaeche (`public/index.html`)
+
+Standard-Einstieg ist der **Durchgeh-Modus** (`durchgehenStarten()`, ein Pin
+nach dem anderen), NICHT das Raster - `?raster=1` in der URL oeffnet direkt
+das Raster zum gezielten Filtern. Der Steuerungsbereich zeigt standardmaessig
+nur "Prozesse" + "Betriebsmodus"; Quellen/Warteschlange/abgeschlossene
+Laeufe/Suchbegriffe-Verwaltung liegen eingeklappt unter "Erweitert"
+(`#st_erw_kopf`/`#st_erw_inhalt`) - die Suchbegriffs-Felder sind dort nur
+per `display:none` ausgeblendet, nicht aus dem DOM entfernt (bewusst
+erhalten, falls spaeter wieder gebraucht). Oben in der Kopfzeile zeigt der
+"Heute"-Block (`#heutezeile`, gefuellt aus `/api/kopf` -> `db.js:
+heuteStatistiken()`) neue Funde + Zuordnungen seit Mitternacht,
+Seitenaufruf-Resttageslimit, Sperrstatus und Anzahl "Sprache pruefen" in
+einer Zeile. Filterleiste hat zusaetzlich `#f_sprache_pruefen` (nur Pins mit
+`sprache_pruefen=1`). Nach erfolgreichem Zuordnen zeigt der Erfolgshinweis
+einen Link "im Memecutter öffnen" (`toastZeigen()`'s neuer optionaler
+dritter Parameter fuer vertrauenswuerdiges HTML) - NUR wenn `.env:
+MEMETOOL_PUBLIC_URL` gesetzt ist (der oeffentliche Memecutter-Tunnel ist ein
+cloudflared Quick-Tunnel ohne feste Adresse, daher keine automatische
+Ermittlung). Der Link oeffnet memecutter_40.html mit `?slot=<id>`, was den
+Ziel-Slot dort automatisch aufklappt und ins Blickfeld scrollt.
 
 ## Schritt 2 (Zuordnen -> Memecutter-Import) und Schritt 3 (Lernen)
 
@@ -157,7 +211,16 @@ Eine `pins`-Tabelle, ein Pin durchlaeuft Status-Werte wie `gesammelt` ->
   429-Vorfalls noch nicht erfolgreich abgeschlossen). Schritt 3.1
   (geheimes Board, `geheimesBoardId` noch nicht gesetzt) wartet ebenfalls
   auf das Nutzer-OK, bevor der erste echte Pinterest-Schreibzugriff
-  stattfindet. Elf Pins stecken ausserdem seit laengerem auf
-  `status='wird_geladen'` fest (HEIF/AVIF-Format, `sharp-phash` kann sie
-  nicht dekodieren: "No decoding plugin installed for this compression
-  format") - noch nicht behoben, ausserhalb des Notbremse-Auftrags.
+  stattfindet. Sperre laeuft am 2026-10-07 ca. 16:52 UTC ab.
+- **HEIF/AVIF-Fix ist seit B2 (Commit `f797c58`) vorhanden** (siehe "Feste
+  Regeln" #7), aber die elf seit laengerem auf `status='wird_geladen'`
+  feststeckenden Pins wurden noch NICHT damit nachverarbeitet - absichtlich
+  aufgeschoben, da das echte Downloads von `i.pinimg.com`-URLs braeuchte
+  und die 24h-Pause (siehe oben) das bis zu ihrem Ablauf ausschliesst.
+- **B1-Nachbewertung bestehender Pins steht noch aus:** die neue
+  deterministische Spracherkennung (siehe "Feste Regeln" #6) kann nur auf
+  Pins angewendet werden, die bereits ein `original_text`-Feld haben - das
+  gab es vor diesem Umbau nicht, daher hat KEIN bestehender Pin es.
+  Eine Neubewertung "wie viele Pins wechseln die Sprache" braucht ein
+  erneutes Vision-Durchlaufen (= echte API-Kosten) und damit das
+  ausdrueckliche OK des Nutzers, bevor sie angestossen wird.
