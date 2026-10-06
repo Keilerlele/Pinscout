@@ -114,6 +114,30 @@ Eine `pins`-Tabelle, ein Pin durchlaeuft Status-Werte wie `gesammelt` ->
    Mocks/simulierten Antworten (siehe Git-Historie fuer das Testskript),
    NIE gegen die echte Pinterest-Seite.**
 
+## Schritt 2 (Zuordnen -> Memecutter-Import) und Schritt 3 (Lernen)
+
+- **Zuordnen** (ersetzt den alten "Verwendet"-Button/die Taste V, siehe
+  `public/index.html`: `#zuordnendlg`, `zdOeffnen()` etc.): importiert einen
+  Pin als neues Meme direkt in einen Memecutter-Slot. `web.js` ruft dafuer
+  server-zu-server memetools `POST /api/mc/import-meme` auf (Zugangsdaten in
+  `.env`: `MEMETOOL_URL`/`MEMETOOL_WEB_USER`/`MEMETOOL_WEB_PASS`, die
+  Oberflaeche sieht sie nie). Duplikat-Schutz ueber die Pin-URL
+  (`herkunftUrl`) laeuft auf memetool-Seite (`mc_sync.js:
+  findMemeByHerkunftUrl`). Die Meme-Analyse (deutscher Text) laeuft NUR im
+  Memecutter-Browser selbst nach (siehe memetool CLAUDE.md/Commit `19f9919`)
+  - ein importiertes Meme zeigt in Pinscout nichts davon, man muss dafuer
+  memecutter_40.html einmal oeffnen.
+- **Lernen** (`src/lernen.js`, Sortierung "Gelernt" in der Filterleiste):
+  lernt aus `verwendet`/`schon_verwendet` (positiv) vs. `aussortiert`
+  (negativ) einfache Merkmalsquoten (Thema, Humor-Typ, Format, Sprache,
+  Quelle, Herzen-Bucket). Bewusst NUR eine zusaetzliche Sortier-Option, NICHT
+  der Standard - der Nachweis (Commit `42aeb2a`) zeigt ein gemischtes Bild:
+  bei einem zeitlichen Test (aelteres Training, neueres Testen) kaum Vorteil
+  in den obersten 20% (0.99x gegenueber Zufall), bei zufaelligen Splits aber
+  deutliches Signal (1.59x) - vermutlich Geschmacksdrift zwischen den
+  Zeitraeumen oder ein zu kleines/neues Test-Fenster. Spaeter mit mehr
+  Entscheidungen erneut pruefen.
+
 ## Offene Punkte
 
 - `webPasswort` steht im Klartext in `config/einstellungen.json`, nicht in
@@ -125,10 +149,15 @@ Eine `pins`-Tabelle, ein Pin durchlaeuft Status-Werte wie `gesammelt` ->
   429 (leere Seite). Nutzer-Einschaetzung: Pinterest funktioniert von zu
   Hause mit demselben Konto normal weiter, wahrscheinlich nur die Server-IP
   gedrosselt, nicht das Konto gesperrt - trotzdem vorsorglich eine 24h-Pause
-  gesetzt (siehe Feste Regeln #5), da auch der WOCHENLANGE alte Absturz-
-  Kreislauf (vor Schritt 1.1, ca. 1x/Sekunde) als Hauptursache infrage kommt.
-  `pinscout`/`pinscout-vision` bleiben gestoppt, bis der Nutzer das OK fuer
-  einen neuen echten Testlauf gibt. Elf Pins stecken ausserdem seit laengerem
-  auf `status='wird_geladen'` fest (HEIF/AVIF-Format, `sharp-phash` kann sie
+  gesetzt (siehe Feste Regeln #5, laeuft am 2026-10-07 ca. 16:52 UTC ab),
+  da auch der WOCHENLANGE alte Absturz-Kreislauf (vor Schritt 1.1, ca.
+  1x/Sekunde) als Hauptursache infrage kommt. `pinscout`/`pinscout-vision`
+  bleiben gestoppt, bis der Nutzer das OK fuer einen neuen echten Testlauf
+  gibt (danach: Schritt 1.5 mit ca. 10 Memes nachholen - war wegen des
+  429-Vorfalls noch nicht erfolgreich abgeschlossen). Schritt 3.1
+  (geheimes Board, `geheimesBoardId` noch nicht gesetzt) wartet ebenfalls
+  auf das Nutzer-OK, bevor der erste echte Pinterest-Schreibzugriff
+  stattfindet. Elf Pins stecken ausserdem seit laengerem auf
+  `status='wird_geladen'` fest (HEIF/AVIF-Format, `sharp-phash` kann sie
   nicht dekodieren: "No decoding plugin installed for this compression
   format") - noch nicht behoben, ausserhalb des Notbremse-Auftrags.
