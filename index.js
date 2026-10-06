@@ -115,7 +115,7 @@ function neueLaufId(quelle, suchbegriff) {
 // Fortsetzen) statt verloren zu gehen.
 async function pinHerunterladenUndFinalisieren(conn, pin, bekanntePhashes, log) {
   try {
-    const { buffer, hash } = await bildHerunterladenUndHashen(pin.bild_url);
+    const { buffer, hash, endungErzwingen } = await bildHerunterladenUndHashen(pin.bild_url);
     dbMod.phashSetzen(conn, pin.pin_id, hash);
     const duplikatVon = findeDuplikat(hash, bekanntePhashes, einstellungen.phashHammingSchwelle);
     if (duplikatVon) {
@@ -123,7 +123,11 @@ async function pinHerunterladenUndFinalisieren(conn, pin, bekanntePhashes, log) 
       dbMod.doppeltGesehenErhoehen(conn, duplikatVon);
       return { ok: true, doppelt: true };
     }
-    const rohPfad = rohSpeichern(buffer, pin.pin_id, pin.bild_url);
+    // Schritt B2: endungErzwingen ist gesetzt, wenn bild.js den Buffer per
+    // ffmpeg konvertiert hat (z.B. HEIC -> PNG) - die Datei muss dann mit
+    // der ECHTEN (neuen) Endung gespeichert werden, nicht der aus der
+    // Original-URL geratenen.
+    const rohPfad = rohSpeichern(buffer, pin.pin_id, pin.bild_url, endungErzwingen);
     // 'vorgemerkt' wird ERST HIER, zusammen mit dateipfad, in derselben
     // Aktualisierung vergeben - niemals vorher (siehe pipeline.js-Kommentar).
     dbMod.statusSetzen(conn, pin.pin_id, 'vorgemerkt', { dateipfad: rohPfad });

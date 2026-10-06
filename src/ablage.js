@@ -15,7 +15,12 @@ const ROH_ORDNER = path.join(__dirname, '..', 'roh');
 const AUSGABE_ORDNER = path.join(__dirname, '..', 'ausgabe');
 
 function bildEndungRaten(url) {
-  const treffer = /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.exec(url || '');
+  // heic/heif/avif erkannt, damit eine NICHT konvertierte Datei (z.B. falls
+  // die ffmpeg-Konvertierung in bild.js fehlschlaegt, bevor ueberhaupt bis
+  // hierher gespeichert wird - kommt in der Praxis nicht vor, da ein Fehler
+  // dort schon vorher wirft) wenigstens mit der ECHTEN Endung landet statt
+  // faelschlich als .jpg (Schritt B2 - vorher lautlos falsch benannt).
+  const treffer = /\.(jpg|jpeg|png|webp|gif|heic|heif|avif)(\?|$)/i.exec(url || '');
   return treffer ? `.${treffer[1].toLowerCase()}` : '.jpg';
 }
 
@@ -27,9 +32,14 @@ function bildEndungRaten(url) {
 // mitten im Schreiben abgebrochener Prozess (z.B. pm2 restart) hinterlaesst
 // so nie eine halbfertige Datei unter dem echten Dateinamen. fs.renameSync
 // ist innerhalb desselben Dateisystems atomar (roh/ liegt im selben Volume).
-function rohSpeichern(buffer, pinId, bildUrl) {
+// endungErzwingen (Schritt B2): bild.js setzt das auf '.png', wenn der
+// Buffer per ffmpeg konvertiert wurde (z.B. urspruenglich .heic) - die
+// REALEN Bytes sind dann PNG, die Dateiendung muss das widerspiegeln,
+// sonst waere die Datei fuer jeden Betrachter falsch benannt.
+function rohSpeichern(buffer, pinId, bildUrl, endungErzwingen) {
   if (!fs.existsSync(ROH_ORDNER)) fs.mkdirSync(ROH_ORDNER, { recursive: true });
-  const dateiPfad = path.join(ROH_ORDNER, `${pinId}${bildEndungRaten(bildUrl)}`);
+  const endung = endungErzwingen || bildEndungRaten(bildUrl);
+  const dateiPfad = path.join(ROH_ORDNER, `${pinId}${endung}`);
   const tempPfad = `${dateiPfad}.tmp`;
   fs.writeFileSync(tempPfad, buffer);
   fs.renameSync(tempPfad, dateiPfad);
