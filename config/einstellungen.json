@@ -41,6 +41,8 @@
   "endbewertungMindestGroesse": 20,
   "spracheKeineErlaubt": false,
   "videobildErkennungAktiv": true,
+  "_hinweisSprache": "Schritt B1: die Sprache wird nicht mehr von der KI geschaetzt, sondern deterministisch (src/sprache.js, Bibliothek franc) aus dem woertlichen Bildtext (tags.original_text) bestimmt. sprachMinWoerter: unter dieser Wortzahl gilt die Sprache als 'unklar' (keine automatische Stufe, Markierung 'Sprache pruefen', siehe endbewertung.js) statt geraten zu werden.",
+  "sprachMinWoerter": 3,
   "_hinweisWeb": "Schritt 3 (web.js): Weboberflaeche. webBenutzername/webPasswort sichern den GESAMTEN Server per HTTP Basic Auth.",
   "webPort": 8090,
   "webBenutzername": "kilian",

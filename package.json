@@ -9,8 +9,12 @@
   "dependencies": {
     "better-sqlite3": "^11.3.0",
     "express": "^5.2.1",
+    "franc": "^5.0.0",
     "playwright": "^1.47.0",
     "sharp": "^0.33.5",
     "sharp-phash": "^2.1.0"
+  },
+  "overrides": {
+    "trim": "^1.0.1"
   }
 }

@@ -359,6 +359,7 @@ function memeFuersFrontendFormen(row) {
     herzen: row.herzen,
     thema: tags?.thema ?? null,
     sprache_im_bild: row.sprache_im_bild,
+    sprache_pruefen: !!row.sprache_pruefen,
     humor_typ: tags?.humor_typ ?? null,
     wortanzahl_im_bild: row.wortanzahl_im_bild,
     kurzbeschreibung: tags?.kurzbeschreibung ?? null,
@@ -385,6 +386,7 @@ function filterAusQuery(q) {
     suchbegriff: q.suchbegriff || undefined,
     punkteVon: q.punkteVon !== undefined && q.punkteVon !== '' ? Number(q.punkteVon) : undefined,
     punkteBis: q.punkteBis !== undefined && q.punkteBis !== '' ? Number(q.punkteBis) : undefined,
+    spracheProblem: q.spracheProblem === '1',
   };
 }
 

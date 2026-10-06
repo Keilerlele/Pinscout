@@ -19,6 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const dbMod = require('./src/db');
 const { bildKlassifizieren, sollVerworfenWerden, spracheAkzeptiert } = require('./src/klassifizierung');
+const { spracheAusTextErmitteln } = require('./src/sprache');
 const { endbewertungDurchfuehren, ablageDurchfuehren } = require('./src/endbewertung');
 const { log, fehler } = require('./src/logger');
 
@@ -68,6 +69,15 @@ function warte(ms) {
 async function einBildVerarbeiten(conn, pin, apiKey, log) {
   try {
     const tags = await bildKlassifizieren(pin.dateipfad, apiKey);
+    // Schritt B1: die Sprache bestimmt ab hier NICHT mehr die KI
+    // (tags.sprache_im_bild, wie die Bilderkennung es selbst eingeschaetzt
+    // hat), sondern eine deterministische Bibliothek anhand des woertlichen
+    // Bildtexts (tags.original_text) - siehe src/sprache.js fuer die
+    // ausfuehrliche Begruendung (Treffsicherheit, Grenzfaelle). Ueberschreibt
+    // das KI-Feld, bevor irgendetwas anderes es liest (Status-Entscheidung,
+    // db.visionErgebnisSpeichern).
+    const spracheErgebnis = spracheAusTextErmitteln(tags.original_text, einstellungen.sprachMinWoerter);
+    tags.sprache_im_bild = spracheErgebnis.sprache;
     // Schritt 1.3: nur noch ZWEI harte Aussortier-Stufen (erste zutreffende
     // gewinnt): kein_meme (Teil 2 Grundregeln: kein Meme/zu unsicher/NSFW)
     // -> falsche_sprache (Teil 2 Sprachfilter). Video-Standbild/echte
@@ -75,6 +85,9 @@ async function einBildVerarbeiten(conn, pin, apiKey, log) {
     // weiche Markierungen (siehe klassifizierung.js: weicheMarkierungen) -
     // die Pins laufen als 'vorgemerkt' normal weiter, bekommen aber in der
     // Endbewertung einen Stufen-Abzug statt ausgeschlossen zu werden.
+    // "unklar" wird NICHT hart ausgeschlossen (siehe spracheAkzeptiert) -
+    // der Pin laeuft weiter, bekommt aber vorerst keine automatische Stufe
+    // (siehe endbewertung.js) und die sprache_pruefen-Markierung.
     let status;
     if (sollVerworfenWerden(tags, einstellungen)) status = 'kein_meme';
     else if (!spracheAkzeptiert(tags.sprache_im_bild, einstellungen)) status = 'falsche_sprache';

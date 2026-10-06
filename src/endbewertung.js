@@ -53,9 +53,15 @@ function endbewertungDurchfuehren(conn, einstellungen, rangPunkteConfig, log) {
       herzenAbgelehnt++;
       continue;
     }
-    const rohStufe = stufeFuerHerzen(pin.herzen, pin.sprache_im_bild, rangPunkteConfig);
-    const abzug = weicheMarkierungen(pin).length;
-    const stufe = Math.max(1, rohStufe - abzug);
+    // Schritt B1: "unklar" (sprache_pruefen=1) bekommt bewusst KEINE
+    // automatische Stufe nach der deutschen/englischen Tabelle - die waere
+    // reine Raterei, welche der beiden Tabellen ueberhaupt gilt. Stattdessen
+    // niedrigste Stufe (sortiert von selbst nach hinten) bis der Nutzer die
+    // Sprache per Sprach-Button bestaetigt (siehe web.js: der Button
+    // berechnet die Stufe dann ganz normal ueber stufeFuerHerzen neu).
+    const stufe = pin.sprache_im_bild === 'unklar'
+      ? 1
+      : Math.max(1, stufeFuerHerzen(pin.herzen, pin.sprache_im_bild, rangPunkteConfig) - weicheMarkierungen(pin).length);
     db.endbewertungErgebnisSetzen(conn, pin.pin_id, { rang: null, punkte: stufe, punkteVorlaeufig: false });
     bewertet++;
   }

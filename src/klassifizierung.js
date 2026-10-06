@@ -16,6 +16,7 @@ Antworte AUSSCHLIESSLICH mit einem einzigen validen JSON-Objekt, keine Erklaerun
 {
   "ist_meme": true/false,
   "meme_sicherheit": 0.0 bis 1.0,
+  "original_text": "kompletter sichtbarer Text im Bild, EXAKT wie abgebildet (keine Uebersetzung, keine Zusammenfassung) - leerer String, wenn kein Text im Bild zu sehen ist",
   "sprache_im_bild": "de" | "en" | "andere" | "keine",
   "wortanzahl_im_bild": <ganze Zahl, geschaetzte Anzahl Woerter im Bildtext>,
   "thema": "gaming" | "minecraft" | "marvel" | "familie" | "schule" | "tiere" | "beziehung" | "alltag" | "sonstiges",
@@ -127,12 +128,17 @@ function weicheMarkierungen(tags) {
 }
 
 // Teil 2 (Sprachfilter): nur de/en werden angenommen - der Kanal ist
-// deutschsprachig, alles andere (z.B. spanisch) rutscht sonst unerkannt
-// durch. Ausnahme "keine" (Bild ohne jeden Text, z.B. reines Foto-Meme):
-// funktioniert in jeder Sprache, deshalb ueber einstellungen.
-// spracheKeineErlaubt eigens abschaltbar (siehe Auftrag TEIL 2).
+// deutschsprachig, alles andere (z.B. spanisch, jetzt deterministisch per
+// src/sprache.js erkannt als "andere") rutscht sonst unerkannt durch.
+// Ausnahme "keine" (Bild ohne jeden Text, z.B. reines Foto-Meme): funktioniert
+// in jeder Sprache, deshalb ueber einstellungen.spracheKeineErlaubt eigens
+// abschaltbar (siehe Auftrag TEIL 2). Schritt B1: "unklar" (zu wenig Text/
+// Erkennung unsicher) wird ABSICHTLICH NICHT hart ausgeschlossen - der Pin
+// laeuft weiter, bekommt aber vorerst keine automatische Stufe (siehe
+// endbewertung.js) und eine sprache_pruefen-Markierung bis zur manuellen
+// Bestaetigung.
 function spracheAkzeptiert(sprache, einstellungen) {
-  if (sprache === 'de' || sprache === 'en') return true;
+  if (sprache === 'de' || sprache === 'en' || sprache === 'unklar') return true;
   if (sprache === 'keine' && einstellungen.spracheKeineErlaubt) return true;
   return false;
 }

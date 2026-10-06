@@ -142,6 +142,13 @@ function migrationenAnwenden(db) {
     // deshalb (wie witz_uebersetzbar/hat_wasserzeichen/wirkt_wie_videobild
     // schon vorher) eine eigene, filterbare Spalte statt nur im tags_json.
     ['echte_personen', 'INTEGER DEFAULT NULL'],
+    // Schritt B1: deterministische Spracherkennung (siehe src/sprache.js)
+    // kann "unklar" liefern (zu wenig Text/franc unsicher) - dieser Pin
+    // bekommt dann noch KEINE automatische Stufe nach der deutschen/
+    // englischen Tabelle (siehe endbewertung.js), sondern diese Markierung,
+    // bis der Nutzer die Sprache ueber den Sprach-Button bestaetigt/korrigiert
+    // (siehe web.js: POST /api/meme/:id/sprache setzt sie dabei zurueck).
+    ['sprache_pruefen', 'INTEGER DEFAULT 0'],
   ];
   for (const [name, typ] of neueSpalten) {
     if (!vorhandeneSpalten.includes(name)) {
@@ -588,6 +595,7 @@ function visionErgebnisSpeichern(db, pinId, tags, status) {
     UPDATE pins SET
       ist_meme = ?, meme_sicherheit = ?, sprache_im_bild = ?, wortanzahl_im_bild = ?,
       witz_uebersetzbar = ?, hat_wasserzeichen = ?, wirkt_wie_videobild = ?, echte_personen = ?,
+      sprache_pruefen = ?,
       tags_json = ?, status = ?, entschieden_am = ?
     WHERE pin_id = ?
   `).run(
@@ -599,6 +607,10 @@ function visionErgebnisSpeichern(db, pinId, tags, status) {
     tags.hat_wasserzeichen ? 1 : 0,
     tags.wirkt_wie_videobild ? 1 : 0,
     tags.echte_personen ? 1 : 0,
+    // Schritt B1: tags.sprache_im_bild ist zu diesem Zeitpunkt schon die
+    // DETERMINISTISCHE Erkennung (vision.js ueberschreibt das KI-Feld vor
+    // diesem Aufruf, siehe dort) - 'unklar' setzt die Pruef-Markierung.
+    tags.sprache_im_bild === 'unklar' ? 1 : 0,
     JSON.stringify(tags),
     status,
     new Date().toISOString(),
@@ -611,7 +623,11 @@ function visionErgebnisSpeichern(db, pinId, tags, status) {
 // NUR die Spalte, die Stufen-Neuberechnung macht web.js direkt danach
 // (braucht rang_punkte.json + weicheMarkierungen, beides nicht in db.js).
 function spracheImBildKorrigieren(db, pinId, neueSprache) {
-  db.prepare('UPDATE pins SET sprache_im_bild = ? WHERE pin_id = ?').run(neueSprache, pinId);
+  // Schritt B1: eine manuelle Bestaetigung/Korrektur ueber den Sprach-Button
+  // raeumt IMMER die "Sprache pruefen"-Markierung ab, auch wenn der Nutzer
+  // zufaellig dieselbe Sprache nochmal waehlt - das Bestaetigen SELBST ist
+  // die gewollte Aktion ("unklar -> Stufe nur, wenn ich es bestaetige").
+  db.prepare('UPDATE pins SET sprache_im_bild = ?, sprache_pruefen = 0 WHERE pin_id = ?').run(neueSprache, pinId);
 }
 
 // Fehlgeschlagener Versuch (Netzwerk/API-Fehler oder kein gueltiges JSON
@@ -717,6 +733,12 @@ function kopfstatistiken(db) {
       WHERE status IN ('vorgemerkt','vision_fehler') AND tags_json IS NULL
         AND vision_versuche < 3 AND dateipfad IS NOT NULL
     `),
+    // Schritt B1/B3: wie viele angenommene, noch unbenutzte Pins warten auf
+    // eine manuelle Sprach-Bestaetigung (fuer den "Heute"-Block/Filter).
+    sprachePruefen: zaehlen(`
+      SELECT COUNT(*) as n FROM pins
+      WHERE status = 'angenommen' AND aussortiert = 0 AND verwendet = 0 AND sprache_pruefen = 1
+    `),
   };
 }
 
@@ -773,6 +795,9 @@ function memesBedingungenBauen(filter = {}) {
   if (filter.suchbegriff) { bedingungen.push(`suchbegriff = ?`); params.push(filter.suchbegriff); }
   if (filter.punkteVon != null) { bedingungen.push(`punkte >= ?`); params.push(filter.punkteVon); }
   if (filter.punkteBis != null) { bedingungen.push(`punkte <= ?`); params.push(filter.punkteBis); }
+  // Schritt B3: gezielt NUR die Pins zeigen, die noch eine Sprach-
+  // Bestaetigung brauchen (siehe B1: sprache_pruefen).
+  if (filter.spracheProblem) bedingungen.push(`sprache_pruefen = 1`);
   return { bedingungen, params };
 }
 
