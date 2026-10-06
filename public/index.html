@@ -18,6 +18,9 @@
   .status-an { background: var(--mint); } .status-aus { background: var(--coral); } .status-unbekannt { background: var(--dim); }
   .statgrp { color: var(--dim); }
   .statgrp b { color: var(--text); }
+  .heutezeile { margin-top: 6px; font-size: 12.5px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .heutezeile b { color: var(--text); }
+  .heutezeile .warnteil { color: var(--banana); }
   .themenzeile { margin-top: 6px; font-size: 12.5px; color: var(--dim); }
   .themenzeile span:not(:last-child)::after { content: " | "; color: var(--line); }
   .laufzeile { margin-top: 6px; font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
@@ -61,7 +64,9 @@
   .st-inhalt { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; padding: 4px 16px 16px; }
   #steuerung.eingeklappt .st-inhalt { display: none; }
   .st-block { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; }
-  .st-block.st-block-voll { grid-column: 1 / -1; }
+  .st-block.st-block-voll, .st-block-voll { grid-column: 1 / -1; }
+  .st-erw-kopf { cursor: pointer; user-select: none; font-size: 12.5px; font-weight: 700; color: var(--banana); text-transform: uppercase; letter-spacing: .03em; padding: 8px 2px; }
+  .st-erw-inhalt { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 10px; }
   .st-block h3 { margin: 0 0 8px; font-size: 12.5px; color: var(--dim); text-transform: uppercase; letter-spacing: .03em; }
   .st-block input[type=text], .st-block select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; font-size: 12.5px; }
   .st-block button { background: var(--sky); color: #000; border: none; border-radius: 6px; padding: 5px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
@@ -126,6 +131,7 @@
 <header>
   <div class="kopfzeile" id="kopfzeile">Lade...</div>
   <div id="sperrbanner" style="display:none"></div>
+  <div class="heutezeile" id="heutezeile"></div>
   <div class="laufzeile" id="laufzeile"></div>
   <div class="themenzeile" id="themenzeile"></div>
   <div class="filterleiste">
@@ -143,25 +149,17 @@
     <input type="number" id="f_von" min="1" max="10" placeholder="von">
     <input type="number" id="f_bis" min="1" max="10" placeholder="bis">
     <label><input type="checkbox" id="f_unbenutzt" checked> nur unbenutzte</label>
+    <label><input type="checkbox" id="f_sprache_pruefen"> nur „Sprache prüfen"</label>
     <button id="durchgehen_start" title="Durchgeh-Modus starten - ein Meme pro Sekunde, nur mit der Tastatur">▶ Durchgehen</button>
   </div>
 </header>
 
 <div id="steuerung">
   <div class="st-kopf" id="st_kopf">
-    <span class="st-kopf-titel">⚙ Steuerung <span class="st-kopf-untertitel">Suchlauf starten, Warteschlange, Start/Stop, Quellen, Suchbegriffe</span></span>
+    <span class="st-kopf-titel">⚙ Steuerung <span class="st-kopf-untertitel">Start/Stop, Betriebsmodus</span></span>
     <span id="st_pfeil">▾</span>
   </div>
   <div class="st-inhalt">
-    <div class="st-block">
-      <h3>Neuer Suchlauf</h3>
-      <div class="st-zeile">
-        <input type="text" id="st_begriff" placeholder="Suchbegriff" style="flex:1;min-width:120px">
-        <select id="st_sprache"><option value="de">Deutsch</option><option value="en">Englisch</option></select>
-      </div>
-      <button id="st_queue_btn">In Warteschlange</button>
-    </div>
-
     <div class="st-block">
       <h3>Prozesse</h3>
       <div id="st_prozesse">Lade...</div>
@@ -176,32 +174,55 @@
       <button id="st_abbrechen_btn" class="st-btn-klein st-btn-stop">⏹ Aktuellen Lauf abbrechen</button>
     </div>
 
-    <div class="st-block">
-      <h3>Quellen</h3>
-      <label class="st-toggle"><input type="checkbox" id="st_startseite"> Startseite</label>
-      <label class="st-toggle"><input type="checkbox" id="st_aehnliche"> Ähnliche Pins</label>
-      <div class="st-dim">Wirkt sofort, ohne Neustart.</div>
-    </div>
-
-    <div class="st-block">
-      <h3>Warteschlange</h3>
-      <div id="st_warteschlange" class="st-dim">(leer)</div>
-    </div>
-
-    <div class="st-block st-block-voll">
-      <h3>Abgeschlossene Läufe <span class="st-dim">(letzte 20)</span></h3>
-      <div id="st_laeufe" class="st-dim">Lade...</div>
-    </div>
-
-    <div class="st-block st-block-voll">
-      <h3>Gespeicherte Suchbegriffe</h3>
-      <div class="st-zeile">
-        <input type="text" id="bg_thema" placeholder="Thema (z.B. gaming)" style="width:140px">
-        <select id="bg_sprache"><option value="de">de</option><option value="en">en</option></select>
-        <input type="text" id="bg_begriff" placeholder="Suchbegriff" style="flex:1;min-width:140px">
-        <button id="bg_hinzufuegen">Hinzufügen</button>
+    <!-- B3 (1): Rest unter "Erweitert" - seit dem Startseite-Tagesplan
+         (Schritt 1.2) nicht mehr der taegliche Haupt-Workflow, aber noch
+         funktionsfaehig und bewusst nicht geloescht. -->
+    <div class="st-block-voll">
+      <div class="st-erw-kopf" id="st_erw_kopf">
+        <span id="st_erw_pfeil">▸</span> Erweitert <span class="st-dim" style="text-transform:none;font-weight:400">Quellen, Warteschlange, abgeschlossene Läufe, Suchbegriffe</span>
       </div>
-      <div id="st_begriffe"></div>
+      <div class="st-erw-inhalt" id="st_erw_inhalt" style="display:none">
+        <div class="st-block">
+          <h3>Quellen</h3>
+          <label class="st-toggle"><input type="checkbox" id="st_startseite"> Startseite</label>
+          <label class="st-toggle"><input type="checkbox" id="st_aehnliche"> Ähnliche Pins</label>
+          <div class="st-dim">Wirkt sofort, ohne Neustart.</div>
+        </div>
+
+        <div class="st-block">
+          <h3>Warteschlange</h3>
+          <div id="st_warteschlange" class="st-dim">(leer)</div>
+        </div>
+
+        <div class="st-block st-block-voll">
+          <h3>Abgeschlossene Läufe <span class="st-dim">(letzte 20)</span></h3>
+          <div id="st_laeufe" class="st-dim">Lade...</div>
+        </div>
+
+        <!-- Suchbegriffs-UI (Schritt 1.2: automatische Rotation ersetzt durch
+             den Startseite-Tagesplan) - auf Nutzer-Vorgabe hin AUSGEBLENDET,
+             NICHT geloescht. Die Warteschlange oben bleibt trotzdem nutzbar
+             (manuelle Einzelsuche ist nicht dasselbe wie die alte Rotation). -->
+        <div class="st-block" style="display:none">
+          <h3>Neuer Suchlauf</h3>
+          <div class="st-zeile">
+            <input type="text" id="st_begriff" placeholder="Suchbegriff" style="flex:1;min-width:120px">
+            <select id="st_sprache"><option value="de">Deutsch</option><option value="en">Englisch</option></select>
+          </div>
+          <button id="st_queue_btn">In Warteschlange</button>
+        </div>
+
+        <div class="st-block st-block-voll" style="display:none">
+          <h3>Gespeicherte Suchbegriffe</h3>
+          <div class="st-zeile">
+            <input type="text" id="bg_thema" placeholder="Thema (z.B. gaming)" style="width:140px">
+            <select id="bg_sprache"><option value="de">de</option><option value="en">en</option></select>
+            <input type="text" id="bg_begriff" placeholder="Suchbegriff" style="flex:1;min-width:140px">
+            <button id="bg_hinzufuegen">Hinzufügen</button>
+          </div>
+          <div id="st_begriffe"></div>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -280,6 +301,7 @@ function filterAusUrl() {
     punkteVon: p.get('punkteVon') || '',
     punkteBis: p.get('punkteBis') || '',
     nurUnbenutzt: p.get('nurUnbenutzt') !== '0',
+    spracheProblem: p.get('spracheProblem') === '1',
   };
 }
 
@@ -293,6 +315,7 @@ function aktuelleFilter() {
     punkteVon: document.getElementById('f_von').value,
     punkteBis: document.getElementById('f_bis').value,
     nurUnbenutzt: document.getElementById('f_unbenutzt').checked,
+    spracheProblem: document.getElementById('f_sprache_pruefen').checked,
   };
 }
 
@@ -309,6 +332,7 @@ function urlAktualisieren() {
   if (f.punkteVon) p.set('punkteVon', f.punkteVon);
   if (f.punkteBis) p.set('punkteBis', f.punkteBis);
   if (!f.nurUnbenutzt) p.set('nurUnbenutzt', '0');
+  if (f.spracheProblem) p.set('spracheProblem', '1');
   const neu = p.toString() ? '?' + p.toString() : location.pathname;
   history.replaceState(null, '', neu);
 }
@@ -365,6 +389,20 @@ async function kopfLaden() {
     <span class="statgrp">wartet auf Bilderkennung: <b>${s.wartetAufVision}</b></span>
   `;
   laufzeileRendern(d);
+  // Schritt B3: "Heute"-Block - neue Funde/Zuordnungen heute, verbleibendes
+  // Tageslimit (Notbremse 2d), Sperrstatus kompakt (der volle Banner oben
+  // bleibt zusaetzlich bestehen, falls aktiv) - der taegliche Rhythmus
+  // (Tageslauf -> Durchsicht -> Zuordnen) auf einen Blick statt verteilt.
+  const heute = d.heute || {};
+  const limitRest = d.sammlerMaxSeitenaufrufeProTag != null
+    ? Math.max(0, d.sammlerMaxSeitenaufrufeProTag - (d.seitenaufrufeHeute || 0))
+    : null;
+  document.getElementById('heutezeile').innerHTML = `
+    <span>Heute: <b>${heute.neueFunde ?? '?'}</b> neue Funde · <b>${heute.zugeordnet ?? '?'}</b> zugeordnet</span>
+    ${limitRest != null ? `<span>Seitenaufrufe-Tageslimit: <b>${limitRest}</b> von ${d.sammlerMaxSeitenaufrufeProTag} übrig</span>` : ''}
+    ${d.pinterestSperre && d.pinterestSperre.gesperrt ? `<span class="warnteil">⛔ Pinterest gesperrt (noch ${d.pinterestSperre.verbleibendMinuten} Min.)</span>` : '<span>✓ Pinterest-Zugriff frei</span>'}
+    ${d.statistiken && d.statistiken.sprachePruefen ? `<span class="warnteil">🌐 ${d.statistiken.sprachePruefen} Sprache prüfen</span>` : ''}
+  `;
   document.getElementById('themenzeile').innerHTML = d.themenZaehler.map(t => `<span>${t.thema || '(ohne Thema)'} ${t.n}</span>`).join('') || '(noch keine angenommenen Memes)';
   document.getElementById('st_startzeit_anzeige').textContent = d.sammlerStartUhrzeit ?? '-';
   document.getElementById('st_tagesziel_anzeige').textContent = d.sammlerZielMemesProTag ?? '-';
@@ -442,6 +480,7 @@ function filterAlsParams(f, extra) {
   if (f.suchbegriff) p.set('suchbegriff', f.suchbegriff);
   if (f.punkteVon) p.set('punkteVon', f.punkteVon);
   if (f.punkteBis) p.set('punkteBis', f.punkteBis);
+  if (f.spracheProblem) p.set('spracheProblem', '1');
   return p;
 }
 
@@ -501,9 +540,16 @@ function naechstesAuswaehlen(richtung) {
 // Toast / Rueckgaengig
 // ============================================================
 let toastTimer = null;
-function toastZeigen(text, rueckgaengigFn) {
+// hinweisHtml (Schritt B3, optional): fertiges, SELBST gebautes HTML-Schnipsel
+// (z.B. ein Link), wird an den reinen Text angehaengt - bewusst ein eigener
+// Parameter statt text() auf innerHTML umzustellen, damit die ~20
+// bestehenden Aufrufstellen (die alle rohen, nicht extra escapeten Text
+// uebergeben) unveraendert sicher bleiben.
+function toastZeigen(text, rueckgaengigFn, hinweisHtml) {
   clearTimeout(toastTimer);
-  document.getElementById('toast_text').textContent = text;
+  const textEl = document.getElementById('toast_text');
+  textEl.textContent = text;
+  if (hinweisHtml) textEl.insertAdjacentHTML('beforeend', ' ' + hinweisHtml);
   document.getElementById('toast').style.display = 'flex';
   document.getElementById('toast_undo').onclick = () => { rueckgaengigFn(); toastAusblenden(); };
   toastTimer = setTimeout(toastAusblenden, 6000);
@@ -725,7 +771,8 @@ async function zdBestaetigen(ziel) {
     meme.verwendet = true;
     zdSchliessen();
     kachelAusblenden(meme.pin_id);
-    toastZeigen(`In Memecutter-Slot "${antwort.slot?.name || '?'}" importiert (Stufe ${stufe}).`, () => {});
+    const link = antwort.memecutterLink ? `<a href="${antwort.memecutterLink}" target="_blank" rel="noopener" style="color:var(--banana)">im Memecutter öffnen ↗</a>` : '';
+    toastZeigen(`In Memecutter-Slot "${antwort.slot?.name || '?'}" importiert (Stufe ${stufe}).`, () => {}, link);
     if (herkunft === 'durchgehen') { DG.letzterIndex = DG.index; DG.entschiedenAnzahl++; await durchgehenWeiter(); }
     else if (herkunft === 'lightbox') {
       const naechster = await naechsterVerfuegbarerIndex(LB.index);
@@ -1054,6 +1101,19 @@ function steuerungKlappenInit() {
     localStorage.setItem('st_eingeklappt', jetztEingeklappt ? '1' : '0');
     if (!jetztEingeklappt) { warteschlangeLaden(); begriffeLaden(); einstellungenLaden(); }
   });
+
+  // B3 (1): "Erweitert"-Unterbereich - eigenes, zweites Auf-/Zuklappen
+  // innerhalb der Steuerung, Default EINGEKLAPPT (anders als die Steuerung
+  // selbst) - Quellen/Warteschlange/Laeufe sind nicht mehr der taegliche
+  // Haupt-Workflow seit dem Startseite-Tagesplan.
+  const erwInhalt = document.getElementById('st_erw_inhalt');
+  const erwKopf = document.getElementById('st_erw_kopf');
+  erwKopf.addEventListener('click', () => {
+    const jetztOffen = erwInhalt.style.display === 'none';
+    erwInhalt.style.display = jetztOffen ? 'grid' : 'none';
+    document.getElementById('st_erw_pfeil').textContent = jetztOffen ? '▾' : '▸';
+    if (jetztOffen) { warteschlangeLaden(); begriffeLaden(); laeufeLaden(); }
+  });
 }
 
 // 5a
@@ -1282,6 +1342,7 @@ function filterAusUrlUebernehmen() {
   document.getElementById('f_von').value = f.punkteVon;
   document.getElementById('f_bis').value = f.punkteBis;
   document.getElementById('f_unbenutzt').checked = f.nurUnbenutzt;
+  document.getElementById('f_sprache_pruefen').checked = f.spracheProblem;
 }
 
 document.querySelectorAll('.filterleiste select, .filterleiste input').forEach((el) => {
@@ -1293,8 +1354,27 @@ document.querySelectorAll('.filterleiste select, .filterleiste input').forEach((
   filterAusUrlUebernehmen(); // NACH dem Fuellen der Dropdowns, sonst geht der Wert beim Neu-Fuellen verloren
   kopfLaden();
   setInterval(kopfLaden, 15000); // Kopfbereich haelt sich selbst aktuell, waehrend man im Raster arbeitet
-  rasterZuruecksetzenUndLaden();
   steuerungInit();
+  // B3 (2): Standard-Einstieg direkt in den Durchgeh-Modus - der taegliche
+  // Haupt-Workflow ist jetzt "neue Funde schnell durchgehen", nicht das
+  // Raster durchsuchen. "?raster=1" in der URL ueberspringt das (z.B. zum
+  // gezielten Filtern/Stoebern), Esc im Durchgeh-Modus fuehrt jederzeit
+  // sofort zurueck ins (im Hintergrund schon geladene) Raster.
+  //
+  // WICHTIG: durchgehenStarten() macht SELBST den ersten seiteNachladen()-
+  // Aufruf (ST startet ohnehin leer, siehe ST-Deklaration oben - identisch
+  // zu dem, was rasterZuruecksetzenUndLaden() setzen wuerde). Ein
+  // ZUSAETZLICHER, gleichzeitiger rasterZuruecksetzenUndLaden()-Aufruf hier
+  // wuerde wegen ST.laedt (siehe seiteNachladen()) den zweiten der beiden
+  // parallelen Ladevorgaenge stillschweigend ueberspringen - durchgehenStarten()
+  // sah dann (echt reproduziert) ST.memes noch leer und zeigte faelschlich
+  // "Keine Memes für die aktuellen Filter.", obwohl der andere, parallele
+  // Aufruf kurz danach welche gefunden haette.
+  if (new URLSearchParams(location.search).get('raster') === '1') {
+    rasterZuruecksetzenUndLaden();
+  } else {
+    durchgehenStarten();
+  }
 })();
 </script>
 </body>

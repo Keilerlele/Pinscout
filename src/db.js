@@ -742,6 +742,19 @@ function kopfstatistiken(db) {
   };
 }
 
+// Schritt B3: "Heute"-Block in der Kopfzeile - neue Funde (gefunden_am) und
+// Zuordnungen (entschieden_am + verwendet=1) seit der letzten lokalen
+// Mitternacht, gleiche Kalendertag-Logik wie index.js: heutigerKalendertag.
+function heuteStatistiken(db) {
+  const mitternachtHeute = new Date();
+  mitternachtHeute.setHours(0, 0, 0, 0);
+  const seit = mitternachtHeute.toISOString();
+  return {
+    neueFunde: db.prepare(`SELECT COUNT(*) as n FROM pins WHERE gefunden_am >= ?`).get(seit).n,
+    zugeordnet: db.prepare(`SELECT COUNT(*) as n FROM pins WHERE verwendet = 1 AND entschieden_am >= ?`).get(seit).n,
+  };
+}
+
 // Zaehler pro Thema (nur angenommene, nicht aussortierte Memes - das
 // Thema steckt nur in tags_json, JSON1 ist in better-sqlite3 eingebaut).
 function themenZaehler(db) {
@@ -903,6 +916,7 @@ module.exports = {
   pinsZurAblage,
   pinAngenommenSetzen,
   kopfstatistiken,
+  heuteStatistiken,
   themenZaehler,
   aktuellerLauf,
   filterOptionen,

@@ -45,6 +45,15 @@ envDateiLaden(path.join(__dirname, '.env'));
 // diesen Prozess als Mittelsmann (siehe /api/memecutter/slots,
 // /api/meme/:id/zuordnen unten).
 const MEMETOOL_URL = process.env.MEMETOOL_URL || 'http://127.0.0.1:8080';
+// Schritt B3: optionaler LINK fuer den Zuordnen-Erfolgshinweis ("im
+// Memecutter oeffnen"). MEMETOOL_URL (oben) ist nur server-intern
+// (127.0.0.1) erreichbar und fuer einen Link im Browser nutzlos - der
+// oeffentliche Memecutter-Tunnel ist ein cloudflared QUICK TUNNEL ohne
+// feste Adresse (wechselt bei jedem Neustart, siehe memetool CLAUDE.md) und
+// kann deshalb hier nicht automatisch ermittelt werden. Bleibt der Link
+// unkonfiguriert (.env: MEMETOOL_PUBLIC_URL), zeigt der Hinweis nur den
+// Slot-Namen als Text, wie bisher.
+const MEMETOOL_PUBLIC_URL = process.env.MEMETOOL_PUBLIC_URL || null;
 function memetoolAuthHeader() {
   return 'Basic ' + Buffer.from(`${process.env.MEMETOOL_WEB_USER}:${process.env.MEMETOOL_WEB_PASS}`).toString('base64');
 }
@@ -133,6 +142,7 @@ app.get('/api/kopf', (req, res) => {
     seitenaufrufeHeute: dbMod.seitenaufrufeHeute(conn),
     sammlerMaxSeitenaufrufeProTag: einstAktuell.sammlerMaxSeitenaufrufeProTag,
     statistiken: dbMod.kopfstatistiken(conn),
+    heute: dbMod.heuteStatistiken(conn),
     themenZaehler: dbMod.themenZaehler(conn),
   });
 });
@@ -558,7 +568,8 @@ app.post('/api/meme/:id/zuordnen', async (req, res) => {
     const d = await r.json().catch(() => ({}));
     if (!r.ok || !d.ok) throw new Error(d.error || d.fehler || `HTTP ${r.status}`);
     dbMod.memeVerwendetSetzen(conn, pinId, true);
-    res.json({ ok: true, memeId: d.memeId, slotId: d.slotId, slot: d.slot });
+    const memecutterLink = MEMETOOL_PUBLIC_URL ? `${MEMETOOL_PUBLIC_URL.replace(/\/$/, '')}/memecutter_40.html?slot=${encodeURIComponent(d.slotId)}` : null;
+    res.json({ ok: true, memeId: d.memeId, slotId: d.slotId, slot: d.slot, memecutterLink });
   } catch (e) {
     fehler(`Zuordnen fuer Pin ${pinId} fehlgeschlagen: ${e.message}`);
     res.status(502).json({ ok: false, fehler: `Import in Memecutter fehlgeschlagen: ${e.message}` });
