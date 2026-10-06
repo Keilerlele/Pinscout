@@ -19,9 +19,6 @@ pins.db-journal
 roh/
 ausgabe/
 
-# Mitschnitt-Beispieldateien (Debug-Hilfen, keine Quelldaten)
-debug_*.json
-
 # Logs
 *.log
 npm-debug.log*
