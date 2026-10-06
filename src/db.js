@@ -1,0 +1,744 @@
+// db.js - SQLite-Zugriff fuer PinScout.
+//
+// Alle Spalten aus dem Schritt-1-Plan werden gleich angelegt, auch die, die
+// dieser Schritt noch nicht befuellt (wortanzahl_im_bild, sprache_im_bild,
+// witz_uebersetzbar, ist_meme, meme_sicherheit) - damit die naechsten Schritte
+// (Bilderkennung, Oberflaeche) keine Migration brauchen.
+
+const path = require('path');
+const Database = require('better-sqlite3');
+
+const DB_PFAD = path.join(__dirname, '..', 'pins.db');
+
+function oeffneDatenbank() {
+  const db = new Database(DB_PFAD);
+  db.pragma('journal_mode = WAL'); // mehrere Schreibvorgaenge (Sammler + Bilderkennung als getrennter Prozess) vertragen sich besser
+  // Sammler (index.js) und Bilderkennung (vision.js) laufen als zwei
+  // getrennte Prozesse gegen dieselbe Datei. WAL erlaubt gleichzeitiges
+  // Lesen+Schreiben, aber EIN Schreibvorgang kann trotzdem kurz kollidieren -
+  // ohne busy_timeout wirft better-sqlite3 dann sofort SQLITE_BUSY. Mit
+  // busy_timeout wartet SQLite bis zu 5s und versucht es selbst erneut.
+  db.pragma('busy_timeout = 5000');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS pins (
+      pin_id              TEXT PRIMARY KEY,
+      quelle              TEXT,
+      suchbegriff         TEXT,
+      sprache_begriff     TEXT,
+      bild_url            TEXT,
+      breite              INTEGER,
+      hoehe               INTEGER,
+      saves               INTEGER,
+      repins              INTEGER,
+      herzen              INTEGER,
+      punkte              INTEGER,
+      beschreibung        TEXT,
+      phash               TEXT,
+      doppelt_gesehen     INTEGER DEFAULT 0,
+      punkte_vorlaeufig   INTEGER DEFAULT 0,
+      status              TEXT,
+      dateipfad           TEXT,
+      gefunden_am         TEXT,
+      verwendet           INTEGER DEFAULT 0,
+      stern               INTEGER DEFAULT 0,
+      aussortiert         INTEGER DEFAULT 0,
+      entschieden_am      TEXT,
+      tags_json           TEXT DEFAULT NULL,
+      wortanzahl_im_bild  INTEGER DEFAULT NULL,
+      sprache_im_bild     TEXT DEFAULT NULL,
+      witz_uebersetzbar   INTEGER DEFAULT NULL,
+      ist_meme            INTEGER DEFAULT NULL,
+      meme_sicherheit     REAL DEFAULT NULL,
+      lauf_id             TEXT,
+      rang_im_lauf        INTEGER,
+      laufgroesse         INTEGER,
+      vision_versuche     INTEGER DEFAULT 0,
+      ist_video           INTEGER DEFAULT 0,
+      hat_wasserzeichen   INTEGER DEFAULT NULL,
+      wirkt_wie_videobild INTEGER DEFAULT NULL,
+      schon_verwendet     INTEGER DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_pins_status ON pins(status);
+    CREATE INDEX IF NOT EXISTS idx_pins_phash ON pins(phash);
+    CREATE INDEX IF NOT EXISTS idx_pins_quelle_begriff ON pins(quelle, suchbegriff);
+
+    -- TEIL 4: vom Nutzer selbst angestossene Suchlaeufe, werden VOR der
+    -- naechsten begriffe.json-Runde bearbeitet (siehe index.js). lauf_id
+    -- wird erst beim Start gesetzt (fuer die Live-Fundzahl in der
+    -- Oberflaeche, siehe web.js), gefunden_anzahl erst beim Abschluss.
+    CREATE TABLE IF NOT EXISTS warteschlange (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      suchbegriff     TEXT NOT NULL,
+      sprache         TEXT NOT NULL,
+      status          TEXT DEFAULT 'wartend',
+      angelegt_am     TEXT,
+      gestartet_am    TEXT,
+      beendet_am      TEXT,
+      gefunden_anzahl INTEGER,
+      lauf_id         TEXT,
+      warteschlange_reihenfolge INTEGER
+    );
+
+    -- Punkt 2/3/4: EIN Protokoll-Eintrag pro tatsaechlichem Durchlauf, egal
+    -- ob aus der begriffe.json-Rotation, der Startseite, "Aehnliche Pins"
+    -- oder der Warteschlange (warteschlange_id verlinkt in dem Fall dorthin).
+    -- gefunden_anzahl/angenommen_anzahl werden bewusst NICHT hier gespeichert
+    -- (Doppelbuchführung, koennte veralten) - beide werden live aus pins per
+    -- lauf_id gezaehlt (siehe laufAktuell/laeufeAbgeschlossen).
+    CREATE TABLE IF NOT EXISTS laeufe (
+      id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+      lauf_id               TEXT UNIQUE,
+      quelle                TEXT,
+      suchbegriff           TEXT,
+      sprache               TEXT,
+      thema                 TEXT,
+      ursprung_beschreibung TEXT,
+      ziel_anzahl           INTEGER,
+      status                TEXT DEFAULT 'laeuft',
+      gestartet_am          TEXT,
+      beendet_am            TEXT,
+      warteschlange_id      INTEGER
+    );
+
+    -- Punkt 3: genau eine Zeile (id=1), signalisiert dem laufenden Sammler-
+    -- Prozess prozessuebergreifend (ueber die gemeinsame DB, kein geteilter
+    -- Speicher zwischen web.js und index.js) den Wunsch nach sofortigem Abbruch.
+    CREATE TABLE IF NOT EXISTS laufsteuerung (
+      id                  INTEGER PRIMARY KEY CHECK (id = 1),
+      abbruch_angefordert INTEGER DEFAULT 0
+    );
+  `);
+  db.prepare(`INSERT OR IGNORE INTO laufsteuerung (id, abbruch_angefordert) VALUES (1, 0)`).run();
+  // ERST migrieren (ALTER TABLE fuer lauf_id etc. auf einer bestehenden,
+  // aelteren pins.db), DANN erst den Index auf der neuen Spalte anlegen -
+  // sonst schlaegt CREATE INDEX auf einer bestehenden Datei fehl, weil die
+  // Spalte zu dem Zeitpunkt noch gar nicht existiert.
+  migrationenAnwenden(db);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_pins_lauf_id ON pins(lauf_id);`);
+  return db;
+}
+
+// pins.db existierte schon vor lauf_id/rang_im_lauf/laufgroesse/
+// vision_versuche - CREATE TABLE IF NOT EXISTS legt bei einer bestehenden
+// Datei keine neuen Spalten an, deshalb hier per ALTER TABLE nachziehen.
+// Bestehende Zeilen bekommen dabei automatisch NULL/DEFAULT in den neuen
+// Spalten.
+function migrationenAnwenden(db) {
+  const vorhandeneSpalten = db.prepare('PRAGMA table_info(pins)').all().map((s) => s.name);
+  const neueSpalten = [
+    ['lauf_id', 'TEXT'],
+    ['rang_im_lauf', 'INTEGER'],
+    ['laufgroesse', 'INTEGER'],
+    ['vision_versuche', 'INTEGER DEFAULT 0'],
+    ['ist_video', 'INTEGER DEFAULT 0'],
+    ['hat_wasserzeichen', 'INTEGER DEFAULT NULL'],
+    ['wirkt_wie_videobild', 'INTEGER DEFAULT NULL'],
+    ['schon_verwendet', 'INTEGER DEFAULT 0'],
+  ];
+  for (const [name, typ] of neueSpalten) {
+    if (!vorhandeneSpalten.includes(name)) {
+      db.exec(`ALTER TABLE pins ADD COLUMN ${name} ${typ}`);
+    }
+  }
+  const vorhandeneWarteschlangeSpalten = db.prepare('PRAGMA table_info(warteschlange)').all().map((s) => s.name);
+  if (!vorhandeneWarteschlangeSpalten.includes('warteschlange_reihenfolge')) {
+    db.exec(`ALTER TABLE warteschlange ADD COLUMN warteschlange_reihenfolge INTEGER`);
+    // Bestehende wartende Eintraege bekommen ihre bisherige Reihenfolge
+    // (nach angelegt_am) als Startwert, statt alle auf NULL/0 zu setzen.
+    const alte = db.prepare(`SELECT id FROM warteschlange WHERE status = 'wartend' ORDER BY angelegt_am ASC`).all();
+    alte.forEach((row, i) => db.prepare(`UPDATE warteschlange SET warteschlange_reihenfolge = ? WHERE id = ?`).run(i, row.id));
+  }
+  altbestandMarkieren(db);
+  zombiesAufOhneBildSetzen(db);
+}
+
+// Einmalige Aufraeumaktion fuer den Fehler vor diesem Umbau: Pins, die auf
+// 'vorgemerkt' standen, obwohl nie ein dateipfad gesetzt wurde (Sammler
+// wurde zwischen Vorfilter und Download neu gestartet - der alte Code setzte
+// 'vorgemerkt' schon VOR dem Download, siehe pipeline.js), UND Pins, die
+// deshalb in vision.js an der alten "kein dateipfad gesetzt"-Pruefung
+// gescheitert und auf 'vision_fehler' gelandet waren (gleiche Ursache,
+// nur mit angelaufenem vision_versuche-Zaehler). Ab diesem Umbau kann das
+// nicht mehr neu entstehen, die Bedingung bleibt aber idempotent stehen.
+function zombiesAufOhneBildSetzen(db) {
+  db.prepare(`
+    UPDATE pins SET status = 'ohne_bild', entschieden_am = ?
+    WHERE status IN ('vorgemerkt', 'vision_fehler') AND dateipfad IS NULL
+  `).run(new Date().toISOString());
+}
+
+// Schritt 2 (Bilderkennung/Endbewertung): Pins ohne lauf_id stammen aus dem
+// alten Lauf vor der Zwei-Schritt-Bewertung (siehe vorherige Anweisung) -
+// werden NICHT geloescht, aber ueberall uebersprungen. Idempotent (WHERE
+// status != 'altbestand'), laeuft bei jedem Start von Sammler UND
+// Bilderkennung automatisch mit, egal welcher Prozess zuerst startet.
+function altbestandMarkieren(db) {
+  db.prepare(`UPDATE pins SET status = 'altbestand' WHERE lauf_id IS NULL AND status != 'altbestand'`).run();
+}
+
+// Legt einen frisch gefundenen Pin an (Stufe 1). Existiert die pin_id schon
+// (z.B. weil derselbe Pin ueber eine zweite Quelle erneut auftaucht), wird
+// NICHTS ueberschrieben - der erste Fund gewinnt, wir zaehlen nur mit, dass
+// er nochmal aufgetaucht ist (gleiche Zaehlweise wie bei Bild-Duplikaten).
+function pinEinfuegenFallsNeu(db, pin) {
+  const vorhanden = db.prepare('SELECT pin_id FROM pins WHERE pin_id = ?').get(pin.pin_id);
+  if (vorhanden) {
+    db.prepare('UPDATE pins SET doppelt_gesehen = doppelt_gesehen + 1 WHERE pin_id = ?').run(pin.pin_id);
+    return false;
+  }
+  // punkte_vorlaeufig=1 gilt jetzt fuer JEDEN neuen Pin: die eigentliche
+  // Bewertung (Punkte 5-10) passiert erst in Schritt B, nach der
+  // Bilderkennung, sprachrein je lauf_id - hier in Schritt A wird nur noch
+  // sprachunabhaengig nach Herzen vorgefiltert (status=vorgemerkt), siehe
+  // pipeline.js. punkte bleibt bis Schritt B NULL.
+  //
+  // TEIL 1: Video-Pins (pin.ist_video, siehe mitschnitt.js) werden SOFORT
+  // mit status='ist_video' abgelegt statt 'gesammelt' - sie laufen dadurch
+  // nie durch Herzen/Vorfilter/Download/Vision (alle diese Abfragen filtern
+  // auf status='gesammelt'). Kein Download, keine Bilderkennung, kein
+  // rueckwirkendes Erkennen von Altbestand (siehe Auftrag).
+  const status = pin.ist_video ? 'ist_video' : 'gesammelt';
+  db.prepare(`
+    INSERT INTO pins (
+      pin_id, quelle, suchbegriff, sprache_begriff, bild_url, breite, hoehe,
+      saves, repins, herzen, beschreibung, status, gefunden_am, punkte_vorlaeufig, lauf_id, ist_video
+    ) VALUES (
+      @pin_id, @quelle, @suchbegriff, @sprache_begriff, @bild_url, @breite, @hoehe,
+      @saves, @repins, @herzen, @beschreibung, @status, @gefunden_am, 1, @lauf_id, @ist_video
+    )
+  `).run({
+    pin_id: pin.pin_id,
+    quelle: pin.quelle,
+    suchbegriff: pin.suchbegriff ?? null,
+    sprache_begriff: pin.sprache_begriff ?? null,
+    bild_url: pin.bild_url ?? null,
+    breite: pin.breite ?? null,
+    hoehe: pin.hoehe ?? null,
+    // saves/repins bleiben leer (null), wenn die Quelle sie nicht liefert -
+    // 0 waere ein falscher Messwert. herzen: direkt aus der Quelle, wenn
+    // schon vorhanden (siehe mitschnitt.js) - spart in pipeline.js die
+    // gedrosselte Einzelabfrage fuer diesen Pin komplett.
+    saves: pin.saves ?? null,
+    repins: pin.repins ?? null,
+    herzen: pin.herzen ?? null,
+    beschreibung: pin.beschreibung ?? null,
+    status,
+    gefunden_am: new Date().toISOString(),
+    lauf_id: pin.lauf_id ?? null,
+    ist_video: pin.ist_video ? 1 : 0,
+  });
+  return true;
+}
+
+// Alle frisch gesammelten Pins EINES Laufs (siehe index.js: lauf_id wird pro
+// Sammel-Durchlauf einer Quelle+Suchbegriff-Kombination neu vergeben),
+// bereit fuer Stufe 3 (Herzen) + Schritt A (Vorfilter). Kein Grobfilter nach
+// saves mehr - siehe Kommentar in pipeline.js.
+function pinsEinesLaufs(db, laufId) {
+  return db.prepare(`SELECT * FROM pins WHERE lauf_id = ? AND status = 'gesammelt'`).all(laufId);
+}
+
+// Pins, deren Download beim letzten Programmlauf unterbrochen wurde (status
+// 'wird_geladen', siehe pipeline.js) - werden beim Sammler-Start erneut
+// versucht, statt liegen zu bleiben (siehe index.js: unterbrocheneDownloads
+// Fortsetzen).
+function pinsInBearbeitung(db) {
+  return db.prepare(`SELECT * FROM pins WHERE status = 'wird_geladen'`).all();
+}
+
+// Schritt A (Vorfilter): Rang + Laufgroesse fuer JEDEN Pin mit Herzzahl
+// speichern (auch die, die spaeter zu_wenig_herzen werden - fuer eine
+// spaetere Auswertung/Schritt B interessant), zusammen mit dem
+// Vorfilter-Ergebnis als status.
+function vorfilterErgebnisSetzen(db, pinId, { rang, laufgroesse, status }) {
+  db.prepare(`
+    UPDATE pins SET rang_im_lauf = ?, laufgroesse = ?, status = ?, entschieden_am = ?
+    WHERE pin_id = ?
+  `).run(rang, laufgroesse, status, new Date().toISOString(), pinId);
+}
+
+function statusSetzen(db, pinId, status, zusatzFelder = {}) {
+  const felder = { status, entschieden_am: new Date().toISOString(), ...zusatzFelder };
+  const spalten = Object.keys(felder);
+  const zuweisungen = spalten.map((s) => `${s} = @${s}`).join(', ');
+  db.prepare(`UPDATE pins SET ${zuweisungen} WHERE pin_id = @pin_id`).run({ ...felder, pin_id: pinId });
+}
+
+function herzenUndPunkteSetzen(db, pinId, herzen, punkte) {
+  db.prepare('UPDATE pins SET herzen = ?, punkte = ? WHERE pin_id = ?').run(herzen, punkte, pinId);
+}
+
+function phashSetzen(db, pinId, phash) {
+  db.prepare('UPDATE pins SET phash = ? WHERE pin_id = ?').run(phash, pinId);
+}
+
+// Alle bisher bekannten pHashes fuer den Duplikat-Abgleich (Stufe 5). Nur
+// Pins, die es tatsaechlich bis zum Bild-Download geschafft haben, haben
+// einen phash - alle anderen sind hier automatisch aussen vor.
+function allePhashes(db) {
+  return db.prepare(`SELECT pin_id, phash FROM pins WHERE phash IS NOT NULL`).all();
+}
+
+function doppeltGesehenErhoehen(db, pinId) {
+  db.prepare('UPDATE pins SET doppelt_gesehen = doppelt_gesehen + 1 WHERE pin_id = ?').run(pinId);
+}
+
+function pinHolen(db, pinId) {
+  return db.prepare('SELECT * FROM pins WHERE pin_id = ?').get(pinId);
+}
+
+// Fuer die Ordner-Rotation in Stufe 6: wie viele Pins liegen schon im
+// zuletzt benutzten Ordner? Wird ueber dateipfad ausgelesen statt eines
+// eigenen Zaehlers, damit nach einem Neustart nichts verloren geht.
+function anzahlDateienImOrdner(db, ordnerName) {
+  const row = db.prepare(`SELECT COUNT(*) AS n FROM pins WHERE dateipfad LIKE ?`).get(`%/${ordnerName}/%`);
+  return row.n;
+}
+
+function hoechsteOrdnerNummer(db) {
+  const rows = db.prepare(`SELECT dateipfad FROM pins WHERE dateipfad IS NOT NULL`).all();
+  let max = 0;
+  for (const r of rows) {
+    const treffer = r.dateipfad.match(/ausgabe[\\/](\d+)[\\/]/);
+    if (treffer) max = Math.max(max, parseInt(treffer[1], 10));
+  }
+  return max;
+}
+
+// ============================================================
+// TEIL 4 - Warteschlange (vom Nutzer angestossene Suchlaeufe)
+// ============================================================
+
+function warteschlangeEintragen(db, { suchbegriff, sprache }) {
+  const maxReihenfolge = db.prepare(`SELECT MAX(warteschlange_reihenfolge) as m FROM warteschlange WHERE status = 'wartend'`).get().m;
+  const info = db.prepare(`
+    INSERT INTO warteschlange (suchbegriff, sprache, status, angelegt_am, warteschlange_reihenfolge)
+    VALUES (?, ?, 'wartend', ?, ?)
+  `).run(suchbegriff, sprache, new Date().toISOString(), (maxReihenfolge ?? -1) + 1);
+  return info.lastInsertRowid;
+}
+
+// Vorderster wartender Eintrag nach der (von Hand per Pfeiltasten
+// aenderbaren, siehe warteschlangeVerschieben) Reihenfolge - null, wenn die
+// Warteschlange leer ist.
+function warteschlangeNaechsterWartenderEintrag(db) {
+  return db.prepare(`SELECT * FROM warteschlange WHERE status = 'wartend' ORDER BY warteschlange_reihenfolge ASC LIMIT 1`).get();
+}
+
+// Fuer die Oberflaeche: wartende + der eine aktuell laufende Eintrag
+// (abgeschlossene/abgebrochene interessieren dort nicht mehr).
+function warteschlangeAnzeigen(db) {
+  return db.prepare(`
+    SELECT * FROM warteschlange WHERE status IN ('wartend', 'laeuft')
+    ORDER BY (status = 'laeuft') DESC, warteschlange_reihenfolge ASC
+  `).all();
+}
+
+function warteschlangeStatusSetzen(db, id, status, zusatzFelder = {}) {
+  const felder = { status, ...zusatzFelder };
+  const spalten = Object.keys(felder);
+  const zuweisungen = spalten.map((s) => `${s} = @${s}`).join(', ');
+  db.prepare(`UPDATE warteschlange SET ${zuweisungen} WHERE id = @id`).run({ ...felder, id });
+}
+
+// Nur ein NOCH wartender Eintrag darf entfernt werden - ein bereits
+// laufender Suchlauf wird laut Auftrag nie unterbrochen.
+function warteschlangeEntfernen(db, id) {
+  const info = db.prepare(`DELETE FROM warteschlange WHERE id = ? AND status = 'wartend'`).run(id);
+  return info.changes > 0;
+}
+
+// Punkt 4b: Reihenfolge per Pfeil hoch/runter aendern - tauscht den
+// warteschlange_reihenfolge-Wert mit dem direkten Nachbarn in dieser
+// Richtung (nur unter den WARTENDEN Eintraegen, der laufende zaehlt nicht mit).
+function warteschlangeVerschieben(db, id, richtung) {
+  const wartende = db.prepare(`SELECT id, warteschlange_reihenfolge FROM warteschlange WHERE status = 'wartend' ORDER BY warteschlange_reihenfolge ASC`).all();
+  const idx = wartende.findIndex((w) => w.id === id);
+  const nachbarIdx = idx + richtung;
+  if (idx === -1 || nachbarIdx < 0 || nachbarIdx >= wartende.length) return false;
+  const a = wartende[idx], b = wartende[nachbarIdx];
+  db.prepare(`UPDATE warteschlange SET warteschlange_reihenfolge = ? WHERE id = ?`).run(b.warteschlange_reihenfolge, a.id);
+  db.prepare(`UPDATE warteschlange SET warteschlange_reihenfolge = ? WHERE id = ?`).run(a.warteschlange_reihenfolge, b.id);
+  return true;
+}
+
+// ============================================================
+// Punkt 2/3/4 - Laufprotokoll + Abbruch-Steuerung
+// ============================================================
+
+// Neuer Protokoll-Eintrag beim Start EINES Durchlaufs, egal welcher Quelle
+// (siehe index.js: fuer JEDEN Durchlauf aufgerufen, nicht nur Warteschlangen-
+// Eintraege). Gibt die eigene id zurueck (fuer laufAbschliessen).
+function laufAnlegen(db, { lauf_id, quelle, suchbegriff, sprache, thema, ursprung_beschreibung, ziel_anzahl, warteschlange_id }) {
+  const info = db.prepare(`
+    INSERT INTO laeufe (lauf_id, quelle, suchbegriff, sprache, thema, ursprung_beschreibung, ziel_anzahl, status, gestartet_am, warteschlange_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'laeuft', ?, ?)
+  `).run(lauf_id, quelle, suchbegriff ?? null, sprache ?? null, thema ?? null, ursprung_beschreibung ?? null, ziel_anzahl ?? null, new Date().toISOString(), warteschlange_id ?? null);
+  return info.lastInsertRowid;
+}
+
+function laufAbschliessen(db, laufId, status) {
+  db.prepare(`UPDATE laeufe SET status = ?, beendet_am = ? WHERE lauf_id = ?`).run(status, new Date().toISOString(), laufId);
+}
+
+// Fuer den Kopfbereich (Punkt 4a): der gerade laufende Eintrag samt live
+// gezaehlter Fundzahl (NICHT gespeichert, siehe Tabellenkommentar) - null,
+// wenn gerade nichts laeuft (Leerlauf).
+function laufAktuell(db) {
+  const lauf = db.prepare(`SELECT * FROM laeufe WHERE status = 'laeuft' ORDER BY id DESC LIMIT 1`).get();
+  if (!lauf) return null;
+  const gefunden = db.prepare(`SELECT COUNT(*) as n FROM pins WHERE lauf_id = ?`).get(lauf.lauf_id).n;
+  return { ...lauf, gefunden_anzahl: gefunden };
+}
+
+// Punkt 4c: die letzten `limit` ABGESCHLOSSENEN (nicht mehr laufenden)
+// Durchlaeufe, mit live gezaehlter Fund-/Annahmezahl.
+function laeufeAbgeschlossen(db, limit = 20) {
+  const rows = db.prepare(`SELECT * FROM laeufe WHERE status != 'laeuft' ORDER BY id DESC LIMIT ?`).all(limit);
+  return rows.map((lauf) => {
+    const gefunden = db.prepare(`SELECT COUNT(*) as n FROM pins WHERE lauf_id = ?`).get(lauf.lauf_id).n;
+    const angenommen = db.prepare(`SELECT COUNT(*) as n FROM pins WHERE lauf_id = ? AND status = 'angenommen'`).get(lauf.lauf_id).n;
+    return { ...lauf, gefunden_anzahl: gefunden, angenommen_anzahl: angenommen };
+  });
+}
+
+function abbruchAnfordern(db) {
+  db.prepare(`UPDATE laufsteuerung SET abbruch_angefordert = 1 WHERE id = 1`).run();
+}
+
+function abbruchZuruecksetzen(db) {
+  db.prepare(`UPDATE laufsteuerung SET abbruch_angefordert = 0 WHERE id = 1`).run();
+}
+
+function istAbbruchAngefordert(db) {
+  return db.prepare(`SELECT abbruch_angefordert FROM laufsteuerung WHERE id = 1`).get().abbruch_angefordert === 1;
+}
+
+// Live-Fundzahl fuer den gerade laufenden Warteschlangen-Eintrag (TEIL 5b) -
+// zaehlt einfach alle Pins mit dieser lauf_id, unabhaengig vom Status.
+function pinsAnzahlFuerLauf(db, laufId) {
+  return db.prepare(`SELECT COUNT(*) as n FROM pins WHERE lauf_id = ?`).get(laufId).n;
+}
+
+// TEIL 5c: pro Suchbegriff, wie viele Pins insgesamt gefunden und wie viele
+// davon angenommen wurden - fuer die Statistik neben jedem gespeicherten
+// Begriff. SQLite wertet "status = 'angenommen'" in SUM() als 0/1 aus.
+function begriffeStatistiken(db) {
+  const rows = db.prepare(`
+    SELECT suchbegriff, COUNT(*) as gefunden, SUM(status = 'angenommen') as angenommen
+    FROM pins WHERE suchbegriff IS NOT NULL
+    GROUP BY suchbegriff
+  `).all();
+  const nachBegriff = {};
+  for (const r of rows) nachBegriff[r.suchbegriff] = { gefunden: r.gefunden, angenommen: r.angenommen || 0 };
+  return nachBegriff;
+}
+
+// ============================================================
+// Schritt 2 - Bilderkennung (Teil 1) + Endbewertung (Teil 3/4)
+// ============================================================
+
+// Teil 1: Pins, die noch durch die Bilderkennung muessen. status kann
+// 'vorgemerkt' (frisch, noch nie versucht) oder 'vision_fehler' (bereits
+// fehlgeschlagene Versuche, aber < 3) sein. Altbestand hat weder von beiden
+// Status, faellt also automatisch raus (kein extra Filter noetig).
+// dateipfad IS NOT NULL ist eine reine SQL-Vorpruefung (guenstig, filtert
+// die meisten Alt-Zombies ohne Dateipfad direkt raus) - OB die Datei
+// tatsaechlich noch auf der Platte liegt, kann SQL nicht pruefen, das macht
+// vision.js zusaetzlich per fs.existsSync BEVOR ein Bild in die gedrosselte
+// Schlange kommt (siehe vision.js: pinsMitEchterDateiFiltern).
+function pinsFuerVision(db, limit) {
+  return db.prepare(`
+    SELECT * FROM pins
+    WHERE status IN ('vorgemerkt', 'vision_fehler') AND tags_json IS NULL
+      AND vision_versuche < 3 AND dateipfad IS NOT NULL
+    ORDER BY gefunden_am ASC
+    LIMIT ?
+  `).all(limit);
+}
+
+// Pin hat gar keine (mehr auffindbare) Bilddatei - wird EINMALIG und
+// ENDGUELTIG aussortiert, keine drei Versuche wie bei einem echten
+// Bilderkennungs-Fehler (das waere hier sinnlos, das Bild kommt nie zurueck).
+function pinOhneBildSetzen(db, pinId) {
+  db.prepare(`UPDATE pins SET status = 'ohne_bild', entschieden_am = ? WHERE pin_id = ?`).run(new Date().toISOString(), pinId);
+}
+
+// Erfolgreiche Klassifizierung: alle gespiegelten Spalten + volles JSON in
+// tags_json. status wird von Teil 2 (Aussortieren) vorgegeben - entweder
+// 'kein_meme' oder unveraendert 'vorgemerkt' (Endbewertung/Ablage folgen erst
+// spaeter in Teil 3/4).
+function visionErgebnisSpeichern(db, pinId, tags, status) {
+  db.prepare(`
+    UPDATE pins SET
+      ist_meme = ?, meme_sicherheit = ?, sprache_im_bild = ?, wortanzahl_im_bild = ?,
+      witz_uebersetzbar = ?, hat_wasserzeichen = ?, wirkt_wie_videobild = ?,
+      tags_json = ?, status = ?, entschieden_am = ?
+    WHERE pin_id = ?
+  `).run(
+    tags.ist_meme ? 1 : 0,
+    tags.meme_sicherheit,
+    tags.sprache_im_bild,
+    tags.wortanzahl_im_bild,
+    tags.witz_uebersetzbar ? 1 : 0,
+    tags.hat_wasserzeichen ? 1 : 0,
+    tags.wirkt_wie_videobild ? 1 : 0,
+    JSON.stringify(tags),
+    status,
+    new Date().toISOString(),
+    pinId
+  );
+}
+
+// Fehlgeschlagener Versuch (Netzwerk/API-Fehler oder kein gueltiges JSON
+// auch nach einer Wiederholung) - zaehlt mit, max. 3 Versuche insgesamt
+// (siehe pinsFuerVision: vision_versuche < 3), danach bleibt status
+// dauerhaft 'vision_fehler'.
+function visionVersuchFehlgeschlagen(db, pinId) {
+  db.prepare(`
+    UPDATE pins SET vision_versuche = vision_versuche + 1, status = 'vision_fehler', entschieden_am = ?
+    WHERE pin_id = ?
+  `).run(new Date().toISOString(), pinId);
+}
+
+// Teil 3 (Endbewertung): alle vision-geprueften Pins, die Teil 2 ueberlebt
+// haben (status noch 'vorgemerkt', tags_json vorhanden) und noch nicht
+// final bewertet wurden. punkte_vorlaeufig=1 ist dafuer das Signal (wird bei
+// JEDEM neuen Pin schon in Schritt A gesetzt, siehe pinEinfuegenFallsNeu) -
+// NICHT "punkte IS NULL", weil eine zu kleine Gruppe zwar schon einen
+// (vorlaeufigen) Punktwert bekommt, aber trotzdem als vorlaeufig markiert
+// bleibt (siehe endbewertungErgebnisSetzen).
+function pinsZurEndbewertung(db) {
+  return db.prepare(`
+    SELECT * FROM pins
+    WHERE status = 'vorgemerkt' AND tags_json IS NOT NULL AND punkte_vorlaeufig = 1
+  `).all();
+}
+
+// GEAENDERT: Gruppierung ist jetzt suchbegriff+sprache_im_bild UEBER ALLE
+// Laeufe hinweg (nicht mehr pro einzelner lauf_id) - siehe endbewertung.js.
+// Liefert ALLE Mitglieder einer Gruppe, die schon einmal die Bilderkennung
+// durchlaufen haben und noch im Meme-Pool sind (status='vorgemerkt', noch
+// nicht abgelegt) ODER schon abgelegt wurden (status='angenommen' - deren
+// Punkte werden bei jedem Durchgang mit neu berechnet, siehe Auftrag TEIL 4,
+// Status/Dateipfad bleiben dabei unberuehrt). suchbegriff kann null sein
+// (Startseite/Aehnliche Pins) - COALESCE gruppiert diese trotzdem stabil
+// zusammen statt sie einzeln rauszufiltern.
+function pinsGruppeFuerEndbewertung(db, suchbegriff, sprache) {
+  return db.prepare(`
+    SELECT * FROM pins
+    WHERE status IN ('vorgemerkt', 'angenommen') AND tags_json IS NOT NULL
+      AND sprache_im_bild = ? AND COALESCE(suchbegriff, '(kein suchbegriff)') = ?
+  `).all(sprache, suchbegriff ?? '(kein suchbegriff)');
+}
+
+// Rang+Punkte aus Teil 3 setzen. Bei einer zu kleinen Gruppe (< endbewertung
+// MindestGroesse) bekommen laut Auftrag ALLE trotzdem 5 Punkte, bleiben aber
+// mit punkte_vorlaeufig=1 markiert (informativ - sie werden trotzdem sofort
+// wie alle anderen bewerteten Pins von Teil 4 nach ausgabe/ verschoben,
+// siehe pinsZurAblage: die prueft nur auf einen gesetzten Punktwert, nicht
+// auf punkte_vorlaeufig).
+function endbewertungErgebnisSetzen(db, pinId, { rang, punkte, punkteVorlaeufig }) {
+  db.prepare(`
+    UPDATE pins SET rang_im_lauf = ?, punkte = ?, punkte_vorlaeufig = ?
+    WHERE pin_id = ?
+  `).run(rang, punkte, punkteVorlaeufig ? 1 : 0, pinId);
+}
+
+// Teil 4 (Ablage): alle Pins, die gerade (oder in einem fruehren,
+// evtl. abgebrochenen Lauf) Punkte bekommen haben, aber noch nicht
+// verschoben wurden (status noch 'vorgemerkt'). Sortiert nach Punkten
+// absteigend, wie gefordert - die besten Memes landen in den niedrigsten
+// Ordnernummern.
+function pinsZurAblage(db) {
+  return db.prepare(`
+    SELECT * FROM pins WHERE status = 'vorgemerkt' AND punkte IS NOT NULL
+    ORDER BY punkte DESC, herzen DESC
+  `).all();
+}
+
+// Nach dem Verschieben aus roh/ nach ausgabe/: status=angenommen, dateipfad
+// zeigt jetzt auf die ENDGUELTIGE Position (vorher: Position in roh/).
+function pinAngenommenSetzen(db, pinId, dateipfad) {
+  db.prepare(`
+    UPDATE pins SET status = 'angenommen', dateipfad = ?, entschieden_am = ?
+    WHERE pin_id = ?
+  `).run(dateipfad, new Date().toISOString(), pinId);
+}
+
+// ============================================================
+// Schritt 3 - Weboberflaeche (rein lesend bis auf die drei
+// Klick-Aktionen ganz unten). Sammler/Vision werden hierdurch nicht
+// veraendert.
+// ============================================================
+
+// Kopfbereich: Gesamtzahlen. "wartetAufVision" spiegelt bewusst genau die
+// Bedingung aus db.pinsFuerVision (status+tags_json+vision_versuche),
+// zusaetzlich dateipfad IS NOT NULL - Pins ohne Datei (siehe vision.js-
+// Fehlermeldung "kein dateipfad gesetzt") warten in Wahrheit auf nichts,
+// die wuerden die Anzeige sonst unehrlich hochtreiben.
+function kopfstatistiken(db) {
+  const zaehlen = (sql, ...params) => db.prepare(sql).get(...params).n;
+  return {
+    gesammelt: zaehlen(`SELECT COUNT(*) as n FROM pins WHERE status = 'gesammelt'`),
+    vorgemerkt: zaehlen(`SELECT COUNT(*) as n FROM pins WHERE status = 'vorgemerkt'`),
+    visionGeprueft: zaehlen(`SELECT COUNT(*) as n FROM pins WHERE tags_json IS NOT NULL`),
+    angenommen: zaehlen(`SELECT COUNT(*) as n FROM pins WHERE status = 'angenommen'`),
+    verwendet: zaehlen(`SELECT COUNT(*) as n FROM pins WHERE verwendet = 1`),
+    schonVerwendet: zaehlen(`SELECT COUNT(*) as n FROM pins WHERE schon_verwendet = 1`),
+    wartetAufVision: zaehlen(`
+      SELECT COUNT(*) as n FROM pins
+      WHERE status IN ('vorgemerkt','vision_fehler') AND tags_json IS NULL
+        AND vision_versuche < 3 AND dateipfad IS NOT NULL
+    `),
+  };
+}
+
+// Zaehler pro Thema (nur angenommene, nicht aussortierte Memes - das
+// Thema steckt nur in tags_json, JSON1 ist in better-sqlite3 eingebaut).
+function themenZaehler(db) {
+  return db.prepare(`
+    SELECT json_extract(tags_json, '$.thema') as thema, COUNT(*) as n
+    FROM pins WHERE status = 'angenommen' AND aussortiert = 0 AND tags_json IS NOT NULL
+    GROUP BY thema ORDER BY n DESC
+  `).all();
+}
+
+// Kopfbereich: welcher Suchbegriff ist gerade dran? lauf_id traegt das
+// Format "quelle:suchbegriff:zeitstempel" (siehe index.js:neueLaufId) - aus
+// dem zuletzt gefundenen Pin ableiten, ohne den Sammler selbst anzufassen
+// oder zu fragen.
+function aktuellerLauf(db) {
+  const row = db.prepare(`SELECT lauf_id FROM pins WHERE lauf_id IS NOT NULL ORDER BY gefunden_am DESC LIMIT 1`).get();
+  if (!row || !row.lauf_id) return null;
+  const [quelle, suchbegriff] = row.lauf_id.split(':');
+  return { quelle, suchbegriff: suchbegriff === 'na' ? null : suchbegriff };
+}
+
+// Distinkte Werte fuer die Filter-Dropdowns, ueber den kompletten
+// angenommenen (nicht aussortierten) Bestand - unabhaengig von den anderen
+// gerade aktiven Filtern (bewusst keine facettierte Zwischenfilterung, das
+// wurde nicht verlangt).
+function filterOptionen(db) {
+  const werte = (sql) => db.prepare(sql).all().map((r) => r.wert).filter((w) => w != null && w !== '');
+  return {
+    themen: werte(`SELECT DISTINCT json_extract(tags_json,'$.thema') as wert FROM pins WHERE status='angenommen' AND aussortiert=0 ORDER BY wert`),
+    sprachen: werte(`SELECT DISTINCT sprache_im_bild as wert FROM pins WHERE status='angenommen' AND aussortiert=0 ORDER BY wert`),
+    quellen: werte(`SELECT DISTINCT quelle as wert FROM pins WHERE status='angenommen' AND aussortiert=0 ORDER BY wert`),
+    suchbegriffe: werte(`SELECT DISTINCT suchbegriff as wert FROM pins WHERE status='angenommen' AND aussortiert=0 ORDER BY wert`),
+  };
+}
+
+const SORT_SPALTEN = {
+  punkte: 'punkte DESC, herzen DESC',
+  herzen: 'herzen DESC',
+  fundzeit: 'gefunden_am DESC',
+};
+
+// Gemeinsame WHERE-Bedingungen fuer memesAbfragen UND memesAnzahl (Durchgeh-
+// Modus, TEIL 5) - an einer Stelle gepflegt, damit beide niemals auseinanderlaufen.
+function memesBedingungenBauen(filter = {}) {
+  const bedingungen = [`status = 'angenommen'`, `aussortiert = 0`];
+  const params = [];
+  if (filter.nurUnbenutzt) bedingungen.push(`verwendet = 0 AND schon_verwendet = 0`);
+  if (filter.thema) { bedingungen.push(`json_extract(tags_json,'$.thema') = ?`); params.push(filter.thema); }
+  if (filter.sprache) { bedingungen.push(`sprache_im_bild = ?`); params.push(filter.sprache); }
+  if (filter.quelle) { bedingungen.push(`quelle = ?`); params.push(filter.quelle); }
+  if (filter.suchbegriff) { bedingungen.push(`suchbegriff = ?`); params.push(filter.suchbegriff); }
+  if (filter.punkteVon != null) { bedingungen.push(`punkte >= ?`); params.push(filter.punkteVon); }
+  if (filter.punkteBis != null) { bedingungen.push(`punkte <= ?`); params.push(filter.punkteBis); }
+  return { bedingungen, params };
+}
+
+// Das Raster: angenommene, nicht aussortierte Memes, gefiltert+sortiert+
+// paginiert. filter-Felder sind alle optional (undefined/'' = kein Filter).
+function memesAbfragen(db, { sort, filter = {}, limit, offset }) {
+  const { bedingungen, params } = memesBedingungenBauen(filter);
+  const orderBy = SORT_SPALTEN[sort] || SORT_SPALTEN.punkte;
+  const sql = `
+    SELECT * FROM pins
+    WHERE ${bedingungen.join(' AND ')}
+    ORDER BY ${orderBy}
+    LIMIT ? OFFSET ?
+  `;
+  return db.prepare(sql).all(...params, limit, offset);
+}
+
+// Exakte Trefferzahl fuer denselben Filter, OHNE Limit/Offset - fuer den
+// Durchgeh-Modus (TEIL 5), der anzeigen soll "wieviele noch offen sind".
+function memesAnzahl(db, { filter = {} }) {
+  const { bedingungen, params } = memesBedingungenBauen(filter);
+  return db.prepare(`SELECT COUNT(*) as n FROM pins WHERE ${bedingungen.join(' AND ')}`).get(...params).n;
+}
+
+function memeVerwendetSetzen(db, pinId, wert) {
+  db.prepare(`UPDATE pins SET verwendet = ?, entschieden_am = ? WHERE pin_id = ?`).run(wert ? 1 : 0, new Date().toISOString(), pinId);
+}
+
+function memeAussortiertSetzen(db, pinId, wert) {
+  db.prepare(`UPDATE pins SET aussortiert = ?, entschieden_am = ? WHERE pin_id = ?`).run(wert ? 1 : 0, new Date().toISOString(), pinId);
+}
+
+// "Schon verwendet" (Punkt 4/5 des Auftrags): eigenstaendig von "verwendet" -
+// markiert ein Meme, das der Nutzer beim Durchsehen als bereits frueher
+// genutzt wiedererkennt (z.B. ein Repost). Zaehlt fuer "nur unbenutzte" GENAUSO
+// wie verwendet=1 (siehe memesAbfragen), bleibt aber ein eigenes Feld, damit
+// der Grund nachvollziehbar bleibt.
+function memeSchonVerwendetSetzen(db, pinId, wert) {
+  db.prepare(`UPDATE pins SET schon_verwendet = ?, entschieden_am = ? WHERE pin_id = ?`).run(wert ? 1 : 0, new Date().toISOString(), pinId);
+}
+
+function memeSternSetzen(db, pinId, wert) {
+  db.prepare(`UPDATE pins SET stern = ? WHERE pin_id = ?`).run(wert ? 1 : 0, pinId);
+}
+
+module.exports = {
+  DB_PFAD,
+  oeffneDatenbank,
+  pinEinfuegenFallsNeu,
+  pinsEinesLaufs,
+  pinsInBearbeitung,
+  vorfilterErgebnisSetzen,
+  warteschlangeEintragen,
+  warteschlangeNaechsterWartenderEintrag,
+  warteschlangeAnzeigen,
+  warteschlangeStatusSetzen,
+  warteschlangeEntfernen,
+  warteschlangeVerschieben,
+  laufAnlegen,
+  laufAbschliessen,
+  laufAktuell,
+  laeufeAbgeschlossen,
+  abbruchAnfordern,
+  abbruchZuruecksetzen,
+  istAbbruchAngefordert,
+  pinsAnzahlFuerLauf,
+  begriffeStatistiken,
+  statusSetzen,
+  herzenUndPunkteSetzen,
+  phashSetzen,
+  allePhashes,
+  doppeltGesehenErhoehen,
+  pinHolen,
+  anzahlDateienImOrdner,
+  hoechsteOrdnerNummer,
+  pinsFuerVision,
+  pinOhneBildSetzen,
+  visionErgebnisSpeichern,
+  visionVersuchFehlgeschlagen,
+  pinsZurEndbewertung,
+  pinsGruppeFuerEndbewertung,
+  endbewertungErgebnisSetzen,
+  pinsZurAblage,
+  pinAngenommenSetzen,
+  kopfstatistiken,
+  themenZaehler,
+  aktuellerLauf,
+  filterOptionen,
+  memesAbfragen,
+  memesAnzahl,
+  memeVerwendetSetzen,
+  memeAussortiertSetzen,
+  memeSchonVerwendetSetzen,
+  memeSternSetzen,
+};

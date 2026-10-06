@@ -1,0 +1,130 @@
+// klassifizierung.js - Teil 1 (Bilderkennung) + Teil 2 (Aussortier-Regeln).
+// Ein Aufruf an die Anthropic-API (guenstiges Haiku-Vision-Modell) pro Bild,
+// liefert ausschliesslich JSON mit den in der Aufgabe vorgegebenen Feldern.
+
+const fs = require('fs');
+const path = require('path');
+
+// Haiku-Klasse, aktuelle Version (Stand dieses Baus) - klein und guenstig,
+// fuer eine einfache Bild-Klassifizierung voellig ausreichend.
+const VISION_MODELL = 'claude-haiku-4-5-20251001';
+
+const PROMPT = `Du bekommst ein Bild von Pinterest, das als Meme fuer einen deutschsprachigen YouTube-Shorts-Kanal infrage kommt.
+
+Antworte AUSSCHLIESSLICH mit einem einzigen validen JSON-Objekt, keine Erklaerung davor oder danach, keine Markdown-Codebloecke, exakt diese Felder:
+
+{
+  "ist_meme": true/false,
+  "meme_sicherheit": 0.0 bis 1.0,
+  "sprache_im_bild": "de" | "en" | "andere" | "keine",
+  "wortanzahl_im_bild": <ganze Zahl, geschaetzte Anzahl Woerter im Bildtext>,
+  "thema": "gaming" | "minecraft" | "marvel" | "familie" | "schule" | "tiere" | "beziehung" | "alltag" | "sonstiges",
+  "format": "zweipanel" | "reaction" | "textbild" | "collage" | "sonstiges",
+  "humor_typ": "relatable" | "absurd" | "wortwitz" | "referenz" | "schadenfreude" | "sonstiges",
+  "witz_uebersetzbar": true/false (bleibt die Pointe erhalten, wenn man sie ins Deutsche uebersetzt?),
+  "echte_personen": true/false (sind echte, fotografierte Menschen erkennbar - KEINE Zeichnungen/Comics/KI-Bilder),
+  "anstoessig": true/false (Schimpfwoerter, sexuelle Inhalte, Gewaltdarstellung),
+  "hat_wasserzeichen": true/false (ist ein Logo/Handle von TikTok, Instagram, Snapchat, YouTube oder aehnlichem im Bild zu sehen?),
+  "wirkt_wie_videobild": true/false (sieht das Bild wie ein Standbild AUS einem Video aus - z.B. Abspielbalken/Fortschrittsanzeige, eingeblendete Untertitel, Bedienelemente einer App, unscharfer Bewegungsframe?),
+  "kurzbeschreibung": "ein Satz auf Deutsch, worum es im Bild geht"
+}`;
+
+function mimeVonEndung(dateiPfad) {
+  const endung = path.extname(dateiPfad).toLowerCase();
+  if (endung === '.png') return 'image/png';
+  if (endung === '.webp') return 'image/webp';
+  if (endung === '.gif') return 'image/gif';
+  return 'image/jpeg';
+}
+
+// Manche Modelle antworten trotz Anweisung mit ```json ... ``` drumherum -
+// das hier abstreifen, bevor JSON.parse versucht wird.
+function jsonAusAntwortZiehen(text) {
+  const ohneFences = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  return JSON.parse(ohneFences);
+}
+
+// Reiner Netzwerk-Aufruf, gibt den rohen Antworttext zurueck (noch nicht als
+// JSON geparst). Ein HTTP-/Netzwerkfehler wirft SOFORT ohne lokale
+// Wiederholung - dafuer ist die aeussere vision_versuche-Zaehlung da (max. 3
+// komplette Versuche ueber mehrere Programmzyklen, siehe db.pinsFuerVision).
+async function einzelnerApiAufruf(base64Bild, mimeType, apiKey) {
+  const antwort = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+    },
+    body: JSON.stringify({
+      model: VISION_MODELL,
+      max_tokens: 500,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: mimeType, data: base64Bild } },
+          { type: 'text', text: PROMPT },
+        ],
+      }],
+    }),
+  });
+  if (!antwort.ok) {
+    const fehlertext = await antwort.text().catch(() => '');
+    throw new Error(`Anthropic-API HTTP ${antwort.status}: ${fehlertext.slice(0, 200)}`);
+  }
+  const json = await antwort.json();
+  return json.content?.map((c) => c.text || '').join('') || '';
+}
+
+// Ein Bild klassifizieren. Wiederholung gilt EXPLIZIT nur fuer "kein
+// gueltiges JSON" (siehe Auftrag) - ein HTTP-/Netzwerkfehler beim
+// API-Aufruf selbst wird NICHT hier wiederholt, sondern wirft sofort durch.
+async function bildKlassifizieren(dateiPfad, apiKey) {
+  const buffer = fs.readFileSync(dateiPfad);
+  const base64Bild = buffer.toString('base64');
+  const mimeType = mimeVonEndung(dateiPfad);
+
+  const ersteAntwort = await einzelnerApiAufruf(base64Bild, mimeType, apiKey);
+  try {
+    return jsonAusAntwortZiehen(ersteAntwort);
+  } catch (e) {
+    // Ungueltiges JSON - genau EINE Wiederholung mit einem frischen
+    // API-Aufruf, wie im Auftrag verlangt. Scheitert das JSON-Parsing auch
+    // beim zweiten Versuch, wirft es jetzt regulaer nach oben durch.
+    const zweiteAntwort = await einzelnerApiAufruf(base64Bild, mimeType, apiKey);
+    return jsonAusAntwortZiehen(zweiteAntwort);
+  }
+}
+
+// Teil 2: true = verwerfen (status=kein_meme), false = behalten.
+function sollVerworfenWerden(tags, einstellungen) {
+  if (!tags.ist_meme) return true;
+  if (tags.meme_sicherheit < einstellungen.memeSicherheitSchwelle) return true;
+  if (tags.echte_personen) return true;
+  if (tags.anstoessig) return true;
+  if (!tags.witz_uebersetzbar) return true;
+  return false;
+}
+
+// Teil 2 (Sprachfilter): nur de/en werden angenommen - der Kanal ist
+// deutschsprachig, alles andere (z.B. spanisch) rutscht sonst unerkannt
+// durch. Ausnahme "keine" (Bild ohne jeden Text, z.B. reines Foto-Meme):
+// funktioniert in jeder Sprache, deshalb ueber einstellungen.
+// spracheKeineErlaubt eigens abschaltbar (siehe Auftrag TEIL 2).
+function spracheAkzeptiert(sprache, einstellungen) {
+  if (sprache === 'de' || sprache === 'en') return true;
+  if (sprache === 'keine' && einstellungen.spracheKeineErlaubt) return true;
+  return false;
+}
+
+// TEIL 1b: Standbilder aus Videos (TikTok/Instagram/Snapchat/YouTube-
+// Wasserzeichen ODER erkennbare Video-Bedienelemente/Untertitel-Einblendung)
+// koennen vom Datenfilter (nur Pinterest-Rohdaten, siehe mitschnitt.js)
+// nicht erkannt werden - nur die Bilderkennung sieht das tatsaechliche
+// Bild. Ueber einstellungen.videobildErkennungAktiv abschaltbar.
+function istVideobild(tags, einstellungen) {
+  if (einstellungen.videobildErkennungAktiv === false) return false;
+  return !!(tags.hat_wasserzeichen || tags.wirkt_wie_videobild);
+}
+
+module.exports = { bildKlassifizieren, sollVerworfenWerden, spracheAkzeptiert, istVideobild, VISION_MODELL };

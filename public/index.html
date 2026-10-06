@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PinScout</title>
+<style>
+  :root {
+    --bg: #14161c; --panel: #1c1f28; --panel2: #23273338; --line: #2c303c;
+    --text: #e6e8ec; --dim: #9aa0ab; --banana: #f5c518; --mint: #3ec27a;
+    --coral: #e6555a; --sky: #6fb8ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, sans-serif; }
+  header { position: sticky; top: 0; z-index: 20; background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 16px; }
+  .kopfzeile { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; font-size: 13px; }
+  .status-punkt { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+  .status-an { background: var(--mint); } .status-aus { background: var(--coral); } .status-unbekannt { background: var(--dim); }
+  .statgrp { color: var(--dim); }
+  .statgrp b { color: var(--text); }
+  .themenzeile { margin-top: 6px; font-size: 12.5px; color: var(--dim); }
+  .themenzeile span:not(:last-child)::after { content: " | "; color: var(--line); }
+  .laufzeile { margin-top: 6px; font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .lauf-art { color: var(--text); font-weight: 600; }
+  .lauf-leerlauf { color: var(--dim); font-weight: 600; }
+  .lauf-balken { display: inline-block; width: 90px; height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; vertical-align: middle; margin-left: 6px; }
+  .lauf-balken-fill { display: block; height: 100%; background: var(--mint); }
+  .filterleiste { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  .filterleiste select, .filterleiste input[type=number] { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-size: 13px; }
+  .filterleiste input[type=number] { width: 60px; }
+  .filterleiste label { display: flex; align-items: center; gap: 5px; color: var(--dim); font-size: 13px; white-space: nowrap; }
+  #raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; padding: 16px; }
+  .kachel { position: relative; background: var(--panel); border: 2px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; transition: border-color .1s; }
+  .kachel.ausgewaehlt { border-color: var(--sky); box-shadow: 0 0 0 2px rgba(111,184,255,.35); }
+  .kachel img { width: 100%; aspect-ratio: 1/1; object-fit: cover; display: block; background: #000; }
+  .badges { position: absolute; top: 6px; left: 6px; right: 6px; display: flex; justify-content: space-between; gap: 6px; pointer-events: none; }
+  .badge { background: rgba(0,0,0,.65); border-radius: 6px; padding: 2px 7px; font-size: 12px; font-weight: 600; }
+  .badge.punkte { color: var(--banana); }
+  .badge.herzen { color: #ff7a99; }
+  .vorlaeufig-marker { position: absolute; top: 6px; right: 6px; background: rgba(230,85,90,.85); color: #fff; font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 6px; }
+  .kachel.hat-vorlaeufig .vorlaeufig-marker { display: block; }
+  .kachel-info { padding: 6px 8px; font-size: 12px; color: var(--dim); display: flex; justify-content: space-between; gap: 6px; }
+  .kachel-aktionen { display: flex; gap: 4px; padding: 0 8px 8px; flex-wrap: wrap; }
+  .kachel-aktionen button { flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 4px; font-size: 15px; line-height: 1; cursor: pointer; }
+  .kachel-aktionen button:hover { border-color: var(--sky); }
+  .kachel-aktionen button.on { background: var(--banana); color: #000; border-color: var(--banana); }
+  .kachel.versteckt { display: none; }
+  #sentinel { height: 1px; }
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; display: none; align-items: center; gap: 12px; z-index: 50; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+  #toast button { background: var(--sky); color: #000; border: none; border-radius: 6px; padding: 5px 10px; font-size: 12.5px; cursor: pointer; font-weight: 600; }
+  #leer { padding: 40px; text-align: center; color: var(--dim); }
+  a { color: var(--sky); }
+
+  /* TEIL 5 - Steuerungsbereich */
+  #steuerung { background: var(--panel); border-bottom: 3px solid var(--banana); }
+  .st-kopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; cursor: pointer; user-select: none; background: linear-gradient(180deg, #2a2210, var(--panel)); }
+  .st-kopf:hover { background: linear-gradient(180deg, #362c14, var(--panel2)); }
+  .st-kopf-titel { font-size: 16px; font-weight: 700; color: var(--banana); display: flex; align-items: baseline; gap: 10px; }
+  .st-kopf-untertitel { font-size: 12px; font-weight: 400; color: var(--dim); }
+  #st_pfeil { font-size: 20px; color: var(--banana); }
+  .st-inhalt { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; padding: 4px 16px 16px; }
+  #steuerung.eingeklappt .st-inhalt { display: none; }
+  .st-block { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; }
+  .st-block.st-block-voll { grid-column: 1 / -1; }
+  .st-block h3 { margin: 0 0 8px; font-size: 12.5px; color: var(--dim); text-transform: uppercase; letter-spacing: .03em; }
+  .st-block input[type=text], .st-block select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; font-size: 12.5px; }
+  .st-block button { background: var(--sky); color: #000; border: none; border-radius: 6px; padding: 5px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  .st-block button.st-btn-klein { background: var(--bg); color: var(--text); border: 1px solid var(--line); font-weight: 400; padding: 3px 8px; }
+  .st-block button.st-btn-stop { background: var(--coral); color: #fff; }
+  .st-zeile { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+  .st-warte-eintrag { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .st-warte-eintrag:last-child { border-bottom: none; }
+  .st-warte-eintrag.laeuft { color: var(--mint); }
+  .st-dim { color: var(--dim); font-size: 11.5px; }
+  .st-thema { margin-bottom: 10px; }
+  .st-thema-titel { font-weight: 600; margin-bottom: 4px; }
+  .st-begriff-zeile { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 0; }
+  .st-toggle { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+
+  /* Großansicht (Lightbox) */
+  #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; align-items: center; justify-content: center; z-index: 100; padding: 24px; }
+  #lightbox.offen { display: flex; }
+  .lb-inner { display: flex; gap: 20px; max-width: 1400px; max-height: 100%; width: 100%; }
+  .lb-bild-wrap { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-width: 0; }
+  .lb-bild-wrap img { max-width: 100%; max-height: 90vh; object-fit: contain; border-radius: 8px; }
+  .lb-info { width: 300px; flex-shrink: 0; background: var(--panel); border-radius: 10px; padding: 16px; overflow-y: auto; max-height: 90vh; }
+  .lb-info dt { color: var(--dim); font-size: 11.5px; margin-top: 10px; }
+  .lb-info dt:first-child { margin-top: 0; }
+  .lb-info dd { margin: 2px 0 0; }
+  .lb-aktionen { display: flex; gap: 6px; margin-top: 16px; flex-wrap: wrap; }
+  .lb-aktionen button, .lb-aktionen a { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font-size: 13px; cursor: pointer; text-decoration: none; }
+  .lb-aktionen button.on { background: var(--banana); color: #000; border-color: var(--banana); }
+  .lb-schliessen { position: absolute; top: 16px; right: 20px; font-size: 28px; color: #fff; cursor: pointer; background: none; border: none; line-height: 1; }
+  .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(0,0,0,.5); color: #fff; border: none; font-size: 28px; padding: 10px 14px; cursor: pointer; border-radius: 8px; line-height: 1; }
+  .lb-nav.links { left: 16px; } .lb-nav.rechts { right: 16px; }
+
+  /* Punkt 5 - Durchgeh-Modus */
+  #durchgehen { position: fixed; inset: 0; background: var(--bg); z-index: 150; display: none; flex-direction: column; align-items: center; justify-content: center; }
+  #durchgehen.aktiv { display: flex; }
+  .dg-status { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); font-size: 13px; color: var(--dim); background: var(--panel); padding: 6px 16px; border-radius: 20px; border: 1px solid var(--line); }
+  .dg-bild-wrap { max-width: 92vw; max-height: 80vh; display: flex; align-items: center; justify-content: center; }
+  .dg-bild-wrap img { max-width: 92vw; max-height: 80vh; object-fit: contain; border-radius: 10px; box-shadow: 0 8px 40px rgba(0,0,0,.6); }
+  .dg-hint { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); font-size: 12.5px; color: var(--dim); background: var(--panel); padding: 6px 16px; border-radius: 20px; border: 1px solid var(--line); }
+  #durchgehen_start { background: var(--mint); color: #000; border: none; border-radius: 6px; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="kopfzeile" id="kopfzeile">Lade...</div>
+  <div class="laufzeile" id="laufzeile"></div>
+  <div class="themenzeile" id="themenzeile"></div>
+  <div class="filterleiste">
+    <select id="f_sort">
+      <option value="punkte">Sortierung: Punkte</option>
+      <option value="herzen">Sortierung: Herzen</option>
+      <option value="fundzeit">Sortierung: Fundzeit</option>
+    </select>
+    <select id="f_thema"><option value="">Alle Themen</option></select>
+    <select id="f_sprache"><option value="">Alle Sprachen</option></select>
+    <select id="f_quelle"><option value="">Alle Quellen</option></select>
+    <select id="f_suchbegriff"><option value="">Alle Suchbegriffe</option></select>
+    <span style="color:var(--dim);font-size:12.5px">Punkte</span>
+    <input type="number" id="f_von" min="1" max="10" placeholder="von">
+    <input type="number" id="f_bis" min="1" max="10" placeholder="bis">
+    <label><input type="checkbox" id="f_unbenutzt" checked> nur unbenutzte</label>
+    <button id="durchgehen_start" title="Durchgeh-Modus starten - ein Meme pro Sekunde, nur mit der Tastatur">▶ Durchgehen</button>
+  </div>
+</header>
+
+<div id="steuerung">
+  <div class="st-kopf" id="st_kopf">
+    <span class="st-kopf-titel">⚙ Steuerung <span class="st-kopf-untertitel">Suchlauf starten, Warteschlange, Start/Stop, Quellen, Suchbegriffe</span></span>
+    <span id="st_pfeil">▾</span>
+  </div>
+  <div class="st-inhalt">
+    <div class="st-block">
+      <h3>Neuer Suchlauf</h3>
+      <div class="st-zeile">
+        <input type="text" id="st_begriff" placeholder="Suchbegriff" style="flex:1;min-width:120px">
+        <select id="st_sprache"><option value="de">Deutsch</option><option value="en">Englisch</option></select>
+      </div>
+      <button id="st_queue_btn">In Warteschlange</button>
+    </div>
+
+    <div class="st-block">
+      <h3>Prozesse</h3>
+      <div id="st_prozesse">Lade...</div>
+    </div>
+
+    <div class="st-block">
+      <h3>Betriebsmodus</h3>
+      <label class="st-toggle"><input type="checkbox" id="st_automatik"> Automatikbetrieb (aus = nur Warteschlange)</label>
+      <div class="st-dim" style="margin-bottom:8px">Aus: Sammler bearbeitet ausschließlich die Warteschlange und geht sonst in den Leerlauf.</div>
+      <button id="st_abbrechen_btn" class="st-btn-klein st-btn-stop">⏹ Aktuellen Lauf abbrechen</button>
+    </div>
+
+    <div class="st-block">
+      <h3>Quellen</h3>
+      <label class="st-toggle"><input type="checkbox" id="st_startseite"> Startseite</label>
+      <label class="st-toggle"><input type="checkbox" id="st_aehnliche"> Ähnliche Pins</label>
+      <div class="st-dim">Wirkt sofort, ohne Neustart.</div>
+    </div>
+
+    <div class="st-block">
+      <h3>Warteschlange</h3>
+      <div id="st_warteschlange" class="st-dim">(leer)</div>
+    </div>
+
+    <div class="st-block st-block-voll">
+      <h3>Abgeschlossene Läufe <span class="st-dim">(letzte 20)</span></h3>
+      <div id="st_laeufe" class="st-dim">Lade...</div>
+    </div>
+
+    <div class="st-block st-block-voll">
+      <h3>Gespeicherte Suchbegriffe</h3>
+      <div class="st-zeile">
+        <input type="text" id="bg_thema" placeholder="Thema (z.B. gaming)" style="width:140px">
+        <select id="bg_sprache"><option value="de">de</option><option value="en">en</option></select>
+        <input type="text" id="bg_begriff" placeholder="Suchbegriff" style="flex:1;min-width:140px">
+        <button id="bg_hinzufuegen">Hinzufügen</button>
+      </div>
+      <div id="st_begriffe"></div>
+    </div>
+  </div>
+</div>
+
+<div id="raster"></div>
+<div id="leer" style="display:none">Keine Memes gefunden - Filter anpassen?</div>
+<div id="sentinel"></div>
+
+<div id="toast">
+  <span id="toast_text"></span>
+  <button id="toast_undo">Rückgängig</button>
+</div>
+
+<div id="lightbox">
+  <button class="lb-schliessen" id="lb_schliessen" title="Schließen (Esc)">✕</button>
+  <button class="lb-nav links" id="lb_zurueck" title="Vorheriges (←)">‹</button>
+  <button class="lb-nav rechts" id="lb_weiter" title="Nächstes (→)">›</button>
+  <div class="lb-inner">
+    <div class="lb-bild-wrap"><img id="lb_bild" src="" alt=""></div>
+    <div class="lb-info">
+      <dl id="lb_details"></dl>
+      <div class="lb-aktionen">
+        <button data-akt="verwendet" title="Verwendet (V)">✓ Verwendet</button>
+        <button data-akt="aussortiert" title="Aussortiert (A)">✕ Raus</button>
+        <button data-akt="schon_verwendet" title="Schon verwendet (B)">↺ Schon verwendet</button>
+        <button data-akt="stern" id="lb_stern" title="Stern (S)">★ Stern</button>
+        <button data-akt="kopieren" title="Kopieren (C)">⧉ Kopieren</button>
+        <a id="lb_original" href="#" target="_blank" rel="noopener">Original ↗</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="durchgehen">
+  <div class="dg-status" id="dg_status"></div>
+  <div class="dg-bild-wrap"><img id="dg_bild" src="" alt=""></div>
+  <div class="dg-hint">V Verwendet · A Raus · B Schon verwendet · S Stern · Z Rückgängig · Esc Beenden</div>
+</div>
+
+<script>
+// ============================================================
+// Zustand
+// ============================================================
+const ST = {
+  memes: [], ausgewaehlt: -1, offset: 0, limit: 40, hatMehr: true, laedt: false,
+  letzteAktion: null, // {typ, pinId, vorherWert} fuer Rueckgaengig
+};
+
+function filterAusUrl() {
+  const p = new URLSearchParams(location.search);
+  return {
+    sort: p.get('sort') || 'punkte',
+    thema: p.get('thema') || '',
+    sprache: p.get('sprache') || '',
+    quelle: p.get('quelle') || '',
+    suchbegriff: p.get('suchbegriff') || '',
+    punkteVon: p.get('punkteVon') || '',
+    punkteBis: p.get('punkteBis') || '',
+    nurUnbenutzt: p.get('nurUnbenutzt') !== '0',
+  };
+}
+
+function aktuelleFilter() {
+  return {
+    sort: document.getElementById('f_sort').value,
+    thema: document.getElementById('f_thema').value,
+    sprache: document.getElementById('f_sprache').value,
+    quelle: document.getElementById('f_quelle').value,
+    suchbegriff: document.getElementById('f_suchbegriff').value,
+    punkteVon: document.getElementById('f_von').value,
+    punkteBis: document.getElementById('f_bis').value,
+    nurUnbenutzt: document.getElementById('f_unbenutzt').checked,
+  };
+}
+
+// Filter/Sortierung in die Adresszeile spiegeln - Ansicht ist damit per
+// Link teilbar/wiederherstellbar (keine Server-Rundreise, nur die URL).
+function urlAktualisieren() {
+  const f = aktuelleFilter();
+  const p = new URLSearchParams();
+  if (f.sort !== 'punkte') p.set('sort', f.sort);
+  if (f.thema) p.set('thema', f.thema);
+  if (f.sprache) p.set('sprache', f.sprache);
+  if (f.quelle) p.set('quelle', f.quelle);
+  if (f.suchbegriff) p.set('suchbegriff', f.suchbegriff);
+  if (f.punkteVon) p.set('punkteVon', f.punkteVon);
+  if (f.punkteBis) p.set('punkteBis', f.punkteBis);
+  if (!f.nurUnbenutzt) p.set('nurUnbenutzt', '0');
+  const neu = p.toString() ? '?' + p.toString() : location.pathname;
+  history.replaceState(null, '', neu);
+}
+
+// ============================================================
+// Kopfbereich
+// ============================================================
+// Punkt 4a: Klartext je nach Lauf-Art.
+function laufArtText(lauf) {
+  if (lauf.quelle === 'suche') return `Suchbegriff „${lauf.suchbegriff}" (${lauf.sprache}${lauf.thema ? ', ' + lauf.thema : ''})`;
+  if (lauf.quelle === 'startseite') return 'Startseite';
+  if (lauf.quelle === 'aehnliche') return `Ähnliche Pins (Ursprung: ${lauf.ursprung_beschreibung || '?'})`;
+  return lauf.quelle;
+}
+
+function dauerSeitText(gestartetAm) {
+  const sek = Math.max(0, Math.floor((Date.now() - new Date(gestartetAm).getTime()) / 1000));
+  if (sek < 60) return `${sek}s`;
+  const min = Math.floor(sek / 60);
+  if (min < 60) return `${min} Min`;
+  return `${Math.floor(min / 60)} Std ${min % 60} Min`;
+}
+
+function laufzeileRendern(d) {
+  const host = document.getElementById('laufzeile');
+  if (d.leerlauf) {
+    host.innerHTML = `<span class="lauf-leerlauf">⏸ Leerlauf - wartet auf Auftrag</span>`;
+    return;
+  }
+  if (!d.lauf) {
+    host.innerHTML = `<span class="st-dim">(noch kein Lauf)</span><span class="st-dim">als Nächstes: ${d.naechsteQuelle}</span>`;
+    return;
+  }
+  const lauf = d.lauf;
+  const pct = lauf.ziel_anzahl ? Math.min(100, Math.round((lauf.gefunden_anzahl / lauf.ziel_anzahl) * 100)) : 0;
+  host.innerHTML = `
+    <span class="lauf-art">▶ ${laufArtText(lauf)}</span>
+    <span>${lauf.gefunden_anzahl} / ${lauf.ziel_anzahl ?? '?'} eingesammelt<span class="lauf-balken"><span class="lauf-balken-fill" style="width:${pct}%"></span></span></span>
+    <span class="st-dim">seit ${dauerSeitText(lauf.gestartet_am)}</span>
+    <span class="st-dim">als Nächstes: ${d.naechsteQuelle}</span>
+  `;
+}
+
+async function kopfLaden() {
+  const r = await fetch('/api/kopf');
+  const d = await r.json();
+  const punkt = (an) => an === null ? 'status-unbekannt' : an ? 'status-an' : 'status-aus';
+  const s = d.statistiken;
+  document.getElementById('kopfzeile').innerHTML = `
+    <span><span class="status-punkt ${punkt(d.sammlerLaeuft)}"></span>Sammler</span>
+    <span><span class="status-punkt ${punkt(d.visionLaeuft)}"></span>Bilderkennung</span>
+    <span class="statgrp">gesammelt <b>${s.gesammelt}</b> · vorgemerkt <b>${s.vorgemerkt}</b> · geprüft <b>${s.visionGeprueft}</b> · angenommen <b>${s.angenommen}</b> · verwendet <b>${s.verwendet}</b></span>
+    <span class="statgrp">wartet auf Bilderkennung: <b>${s.wartetAufVision}</b></span>
+  `;
+  laufzeileRendern(d);
+  document.getElementById('themenzeile').innerHTML = d.themenZaehler.map(t => `<span>${t.thema || '(ohne Thema)'} ${t.n}</span>`).join('') || '(noch keine angenommenen Memes)';
+}
+
+async function filterOptionenLaden() {
+  const r = await fetch('/api/filter-optionen');
+  const d = await r.json();
+  const fuellen = (id, werte) => {
+    const el = document.getElementById(id);
+    const aktuell = el.value;
+    el.innerHTML = el.options[0].outerHTML + werte.map(w => `<option value="${w}">${w}</option>`).join('');
+    el.value = aktuell;
+  };
+  fuellen('f_thema', d.themen);
+  fuellen('f_sprache', d.sprachen);
+  fuellen('f_quelle', d.quellen);
+  fuellen('f_suchbegriff', d.suchbegriffe);
+}
+
+// ============================================================
+// Raster + Nachladen beim Scrollen
+// ============================================================
+function memeKachelHtml(m, index) {
+  const vorlaeufig = m.punkte_vorlaeufig ? '<span class="vorlaeufig-marker">vorläufig</span>' : '';
+  return `
+    <div class="kachel ${m.punkte_vorlaeufig ? 'hat-vorlaeufig' : ''}" data-index="${index}" data-pin="${m.pin_id}" title="${(m.kurzbeschreibung || '').replace(/"/g, '&quot;')}">
+      ${vorlaeufig}
+      <img src="${m.bild_url}" loading="lazy">
+      <div class="badges">
+        <span class="badge punkte">${m.punkte ?? '?'} Pkt</span>
+        <span class="badge herzen">♥ ${m.herzen ?? '?'}</span>
+      </div>
+      <div class="kachel-info">
+        <span>${m.thema || '–'}</span>
+        <span>${m.sprache_im_bild || '–'}</span>
+      </div>
+      <div class="kachel-aktionen">
+        <button data-akt="verwendet" title="Verwendet (V)">✓</button>
+        <button data-akt="aussortiert" title="Aussortiert (A)">✕</button>
+        <button data-akt="schon_verwendet" title="Schon verwendet (B)">↺</button>
+        <button data-akt="stern" class="${m.stern ? 'on' : ''}" title="Stern (S)">★</button>
+        <button data-akt="kopieren" title="Kopieren (C)">⧉</button>
+        <a class="abtn" style="display:block;width:100%;text-align:center;text-decoration:none;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 4px;font-size:12px;margin-top:4px" href="${m.pinterest_url}" target="_blank" rel="noopener">Original ↗</a>
+      </div>
+    </div>`;
+}
+
+function rasterNeuZeichnen() {
+  const host = document.getElementById('raster');
+  host.innerHTML = ST.memes.map((m, i) => memeKachelHtml(m, i)).join('');
+  document.getElementById('leer').style.display = ST.memes.length ? 'none' : 'block';
+  auswahlAnzeigen();
+}
+
+// Gemeinsam fuer seiteNachladen() und den Durchgeh-Modus (Punkt 5, braucht
+// dieselben Filter fuer /api/memes/anzahl) - ein Filter, eine Stelle.
+function filterAlsParams(f, extra) {
+  const p = new URLSearchParams({ nurUnbenutzt: f.nurUnbenutzt ? '1' : '0', ...(extra || {}) });
+  if (f.thema) p.set('thema', f.thema);
+  if (f.sprache) p.set('sprache', f.sprache);
+  if (f.quelle) p.set('quelle', f.quelle);
+  if (f.suchbegriff) p.set('suchbegriff', f.suchbegriff);
+  if (f.punkteVon) p.set('punkteVon', f.punkteVon);
+  if (f.punkteBis) p.set('punkteBis', f.punkteBis);
+  return p;
+}
+
+async function seiteNachladen() {
+  if (ST.laedt || !ST.hatMehr) return;
+  ST.laedt = true;
+  const f = aktuelleFilter();
+  const p = filterAlsParams(f, { sort: f.sort, limit: ST.limit, offset: ST.offset });
+
+  const r = await fetch('/api/memes?' + p.toString());
+  const d = await r.json();
+  const startIndex = ST.memes.length;
+  ST.memes.push(...d.memes);
+  ST.hatMehr = d.hatMehr;
+  ST.offset += d.memes.length;
+  ST.laedt = false;
+
+  const host = document.getElementById('raster');
+  host.insertAdjacentHTML('beforeend', d.memes.map((m, i) => memeKachelHtml(m, startIndex + i)).join(''));
+  document.getElementById('leer').style.display = ST.memes.length ? 'none' : 'block';
+}
+
+function rasterZuruecksetzenUndLaden() {
+  ST.memes = []; ST.offset = 0; ST.hatMehr = true; ST.ausgewaehlt = -1;
+  document.getElementById('raster').innerHTML = '';
+  seiteNachladen();
+}
+
+const beobachter = new IntersectionObserver((eintraege) => {
+  if (eintraege[0].isIntersecting) seiteNachladen();
+});
+beobachter.observe(document.getElementById('sentinel'));
+
+// ============================================================
+// Auswahl (Tastatur) + Hervorhebung
+// ============================================================
+function auswahlAnzeigen() {
+  document.querySelectorAll('.kachel').forEach((el) => {
+    el.classList.toggle('ausgewaehlt', Number(el.dataset.index) === ST.ausgewaehlt);
+  });
+  if (ST.ausgewaehlt >= 0) {
+    const el = document.querySelector(`.kachel[data-index="${ST.ausgewaehlt}"]`);
+    if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+}
+
+function naechstesAuswaehlen(richtung) {
+  if (!ST.memes.length) return;
+  // Noch nichts ausgewaehlt (-1): JEDE Pfeiltaste waehlt zuerst Index 0,
+  // statt die Richtung draufzuaddieren (das wuerde beim allerersten
+  // Rechts-Druck faelschlich auf Index 1 springen).
+  ST.ausgewaehlt = ST.ausgewaehlt < 0 ? 0 : Math.max(0, Math.min(ST.memes.length - 1, ST.ausgewaehlt + richtung));
+  auswahlAnzeigen();
+}
+
+// ============================================================
+// Toast / Rueckgaengig
+// ============================================================
+let toastTimer = null;
+function toastZeigen(text, rueckgaengigFn) {
+  clearTimeout(toastTimer);
+  document.getElementById('toast_text').textContent = text;
+  document.getElementById('toast').style.display = 'flex';
+  document.getElementById('toast_undo').onclick = () => { rueckgaengigFn(); toastAusblenden(); };
+  toastTimer = setTimeout(toastAusblenden, 6000);
+}
+function toastAusblenden() { document.getElementById('toast').style.display = 'none'; }
+
+// ============================================================
+// Aktionen
+// ============================================================
+async function apiPost(pfad, body) {
+  const r = await fetch(pfad, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.fehler || ('HTTP ' + r.status));
+  return d;
+}
+
+function kachelAusblenden(pinId) {
+  const el = document.querySelector(`.kachel[data-pin="${pinId}"]`);
+  if (el) el.classList.add('versteckt');
+}
+function kachelEinblenden(pinId) {
+  const el = document.querySelector(`.kachel[data-pin="${pinId}"]`);
+  if (el) el.classList.remove('versteckt');
+}
+
+async function aktionVerwendet(meme) {
+  try {
+    await apiPost(`/api/meme/${encodeURIComponent(meme.pin_id)}/verwendet`, { wert: true });
+    meme.verwendet = true;
+    kachelAusblenden(meme.pin_id);
+    ST.letzteAktion = { typ: 'verwendet', pinId: meme.pin_id };
+    toastZeigen('Als verwendet markiert.', async () => {
+      await apiPost(`/api/meme/${encodeURIComponent(meme.pin_id)}/verwendet`, { wert: false });
+      meme.verwendet = false;
+      kachelEinblenden(meme.pin_id);
+    });
+  } catch (e) { alert('Fehler: ' + e.message); }
+}
+
+async function aktionAussortiert(meme) {
+  try {
+    await apiPost(`/api/meme/${encodeURIComponent(meme.pin_id)}/aussortiert`, { wert: true });
+    kachelAusblenden(meme.pin_id);
+    ST.letzteAktion = { typ: 'aussortiert', pinId: meme.pin_id };
+    toastZeigen('Aussortiert.', async () => {
+      await apiPost(`/api/meme/${encodeURIComponent(meme.pin_id)}/aussortiert`, { wert: false });
+      kachelEinblenden(meme.pin_id);
+    });
+  } catch (e) { alert('Fehler: ' + e.message); }
+}
+
+// Punkt 4/5: eigenstaendig von "verwendet" - fuer wiedererkannte Reposts.
+// Zaehlt in memesAbfragen genauso wie verwendet=1 zu "nur unbenutzte" dazu.
+async function aktionSchonVerwendet(meme) {
+  try {
+    await apiPost(`/api/meme/${encodeURIComponent(meme.pin_id)}/schon-verwendet`, { wert: true });
+    meme.schon_verwendet = true;
+    kachelAusblenden(meme.pin_id);
+    ST.letzteAktion = { typ: 'schon_verwendet', pinId: meme.pin_id };
+    toastZeigen('Als schon verwendet markiert.', async () => {
+      await apiPost(`/api/meme/${encodeURIComponent(meme.pin_id)}/schon-verwendet`, { wert: false });
+      meme.schon_verwendet = false;
+      kachelEinblenden(meme.pin_id);
+    });
+  } catch (e) { alert('Fehler: ' + e.message); }
+}
+
+async function aktionStern(meme) {
+  const neuerWert = !meme.stern;
+  try {
+    await apiPost(`/api/meme/${encodeURIComponent(meme.pin_id)}/stern`, { wert: neuerWert });
+    meme.stern = neuerWert;
+    const btn = document.querySelector(`.kachel[data-pin="${meme.pin_id}"] [data-akt="stern"]`);
+    if (btn) btn.classList.toggle('on', neuerWert);
+    ST.letzteAktion = { typ: 'stern', pinId: meme.pin_id, vorherWert: !neuerWert };
+    toastZeigen(neuerWert ? 'Auf Pinterest-Board gemerkt.' : 'Vom Pinterest-Board entfernt.', () => aktionStern(meme));
+  } catch (e) {
+    // Auftrag: schlaegt der Pinterest-Aufruf fehl, wird stern NICHT gesetzt,
+    // klare Fehlermeldung anzeigen.
+    alert('Stern fehlgeschlagen, wurde NICHT gespeichert:\n' + e.message);
+  }
+}
+
+// Punkt 6: navigator.clipboard existiert nur in sicherem Kontext (HTTPS/
+// localhost) - ueber reine HTTP-IP ist es schlicht undefined, der Browser
+// blockiert den Zugriff komplett. Ausweichweg statt Fehlermeldung: Bild in
+// neuem Tab oeffnen, dort geht Rechtsklick -> "Bild kopieren" immer, egal
+// ob HTTPS oder nicht (Browser-Bordmittel, keine Clipboard-API noetig).
+function kannZwischenablageSchreiben() {
+  return !!(navigator.clipboard && navigator.clipboard.write && typeof ClipboardItem !== 'undefined');
+}
+
+async function aktionKopieren(meme) {
+  if (!kannZwischenablageSchreiben()) {
+    window.open(meme.bild_url, '_blank');
+    toastZeigen('Kopieren per Klick braucht HTTPS (hier nicht verfügbar) – Bild in neuem Tab geöffnet: Rechtsklick → „Bild kopieren"', () => {});
+    return;
+  }
+  try {
+    const antwort = await fetch(meme.bild_url);
+    if (!antwort.ok) throw new Error('HTTP ' + antwort.status);
+    let blob = await antwort.blob();
+    // Clipboard-Bild-API akzeptiert zuverlaessig nur PNG - alles andere
+    // (JPEG hier der Normalfall) ueber Canvas konvertieren.
+    if (blob.type !== 'image/png') {
+      const bildUrl = URL.createObjectURL(blob);
+      const bild = new Image();
+      bild.src = bildUrl;
+      await bild.decode();
+      const c = document.createElement('canvas');
+      c.width = bild.naturalWidth; c.height = bild.naturalHeight;
+      c.getContext('2d').drawImage(bild, 0, 0);
+      blob = await new Promise((res) => c.toBlob(res, 'image/png'));
+      URL.revokeObjectURL(bildUrl);
+    }
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    toastZeigen('Bild kopiert ✓', () => {});
+  } catch (e) {
+    // Kann auch hier noch scheitern (z.B. Berechtigung verweigert) - gleicher
+    // Ausweichweg statt einer Sackgassen-Fehlermeldung.
+    window.open(meme.bild_url, '_blank');
+    toastZeigen('Kopieren fehlgeschlagen (' + e.message + ') – Bild in neuem Tab geöffnet: Rechtsklick → „Bild kopieren"', () => {});
+  }
+}
+
+function letzteAktionRueckgaengig() {
+  if (!ST.letzteAktion) return;
+  const meme = ST.memes.find((m) => m.pin_id === ST.letzteAktion.pinId);
+  if (!meme) return;
+  if (ST.letzteAktion.typ === 'verwendet') {
+    apiPost(`/api/meme/${encodeURIComponent(meme.pin_id)}/verwendet`, { wert: false });
+    meme.verwendet = false; kachelEinblenden(meme.pin_id);
+  } else if (ST.letzteAktion.typ === 'aussortiert') {
+    apiPost(`/api/meme/${encodeURIComponent(meme.pin_id)}/aussortiert`, { wert: false });
+    kachelEinblenden(meme.pin_id);
+  } else if (ST.letzteAktion.typ === 'schon_verwendet') {
+    apiPost(`/api/meme/${encodeURIComponent(meme.pin_id)}/schon-verwendet`, { wert: false });
+    meme.schon_verwendet = false; kachelEinblenden(meme.pin_id);
+  } else if (ST.letzteAktion.typ === 'stern') {
+    aktionStern(meme);
+  }
+  ST.letzteAktion = null;
+  toastAusblenden();
+}
+
+// Klicks im Raster (Event-Delegation, da Kacheln staendig neu dazukommen)
+document.getElementById('raster').addEventListener('click', (e) => {
+  const kachel = e.target.closest('.kachel');
+  if (!kachel) return;
+  const index = Number(kachel.dataset.index);
+  const meme = ST.memes[index];
+  const btn = e.target.closest('[data-akt]');
+  if (btn) {
+    ST.ausgewaehlt = index; auswahlAnzeigen();
+    if (btn.dataset.akt === 'verwendet') aktionVerwendet(meme);
+    else if (btn.dataset.akt === 'aussortiert') aktionAussortiert(meme);
+    else if (btn.dataset.akt === 'schon_verwendet') aktionSchonVerwendet(meme);
+    else if (btn.dataset.akt === 'stern') aktionStern(meme);
+    else if (btn.dataset.akt === 'kopieren') aktionKopieren(meme);
+    return;
+  }
+  if (e.target.tagName === 'IMG') lightboxOeffnen(index); // Klick aufs Bild -> Grossansicht
+});
+
+// ============================================================
+// Tastaturbedienung
+// ============================================================
+document.addEventListener('keydown', (e) => {
+  const aktiv = document.activeElement;
+  if (aktiv && ['INPUT', 'SELECT', 'TEXTAREA'].includes(aktiv.tagName)) return;
+  // Durchgeh-Modus (Punkt 5) hat Vorrang vor allem anderen - dort gibt es
+  // sowieso kein sichtbares Raster/keine Lightbox gleichzeitig.
+  if (DG.aktiv) {
+    if (e.key === 'Escape') { durchgehenBeenden(); e.preventDefault(); }
+    else if (['v', 'V'].includes(e.key)) { e.preventDefault(); durchgehenAktion(aktionVerwendet); }
+    else if (['a', 'A'].includes(e.key)) { e.preventDefault(); durchgehenAktion(aktionAussortiert); }
+    else if (['b', 'B'].includes(e.key)) { e.preventDefault(); durchgehenAktion(aktionSchonVerwendet); }
+    else if (['s', 'S'].includes(e.key)) { e.preventDefault(); durchgehenAktion(aktionStern); }
+    else if (['z', 'Z'].includes(e.key)) { e.preventDefault(); durchgehenRueckgaengig(); }
+    return;
+  }
+  // Ist die Grossansicht offen, gehen Pfeiltasten/Aktionstasten dorthin statt
+  // ins Hintergrund-Raster - man blaettert weiter, OHNE die Ansicht zu schliessen.
+  if (LB.offen) {
+    if (e.key === 'Escape') { lightboxSchliessen(); e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { lightboxWeiter(1); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft') { lightboxWeiter(-1); e.preventDefault(); }
+    else if (['v', 'V'].includes(e.key)) lightboxAktionUndWeiter(aktionVerwendet, ST.memes[LB.index]);
+    else if (['a', 'A'].includes(e.key)) lightboxAktionUndWeiter(aktionAussortiert, ST.memes[LB.index]);
+    else if (['b', 'B'].includes(e.key)) lightboxAktionUndWeiter(aktionSchonVerwendet, ST.memes[LB.index]);
+    else if (['s', 'S'].includes(e.key)) lightboxAktionUndWeiter(aktionStern, ST.memes[LB.index]);
+    else if (['c', 'C'].includes(e.key)) aktionKopieren(ST.memes[LB.index]);
+    return;
+  }
+  if (e.key === 'ArrowRight') { naechstesAuswaehlen(1); e.preventDefault(); }
+  else if (e.key === 'ArrowLeft') { naechstesAuswaehlen(-1); e.preventDefault(); }
+  else if (ST.ausgewaehlt >= 0 && ['v', 'V'].includes(e.key)) aktionVerwendet(ST.memes[ST.ausgewaehlt]);
+  else if (ST.ausgewaehlt >= 0 && ['a', 'A'].includes(e.key)) aktionAussortiert(ST.memes[ST.ausgewaehlt]);
+  else if (ST.ausgewaehlt >= 0 && ['b', 'B'].includes(e.key)) aktionSchonVerwendet(ST.memes[ST.ausgewaehlt]);
+  else if (ST.ausgewaehlt >= 0 && ['s', 'S'].includes(e.key)) aktionStern(ST.memes[ST.ausgewaehlt]);
+  else if (ST.ausgewaehlt >= 0 && ['c', 'C'].includes(e.key)) aktionKopieren(ST.memes[ST.ausgewaehlt]);
+  else if (['z', 'Z'].includes(e.key)) letzteAktionRueckgaengig();
+});
+
+// ============================================================
+// Grossansicht (Lightbox)
+// ============================================================
+const LB = { offen: false, index: -1 };
+
+// Naechster Index in ST.memes - laedt bei Bedarf automatisch die naechste
+// Seite nach (Infinite Scroll haengt am sichtbaren #sentinel, der weder in
+// der Lightbox noch im Durchgeh-Modus im Blickfeld ist). Gibt -1 zurueck,
+// wenn wirklich nichts mehr uebrig ist (siehe pinsAbfragen: hatMehr).
+async function naechsterVerfuegbarerIndex(aktuellerIndex) {
+  let naechster = aktuellerIndex + 1;
+  if (naechster >= ST.memes.length && ST.hatMehr) await seiteNachladen();
+  return naechster < ST.memes.length ? naechster : -1;
+}
+
+function bildVorladen(url) {
+  if (!url) return;
+  new Image().src = url; // laedt im Hintergrund in den Browser-Cache, kein DOM-Einbau noetig
+}
+
+function bilderVorladenAbIndex(index) {
+  for (let i = index; i < Math.min(index + 3, ST.memes.length); i++) bildVorladen(ST.memes[i]?.bild_url);
+}
+
+// Punkt 4: nach Verwendet/Raus/Schon-verwendet/Stern in der Grossansicht
+// sofort zum naechsten Meme - schliesst nur, wenn WIRKLICH nichts mehr da ist.
+async function lightboxAktionUndWeiter(aktionFn, meme) {
+  if (!meme) return;
+  await aktionFn(meme);
+  const naechster = await naechsterVerfuegbarerIndex(LB.index);
+  if (naechster === -1) { lightboxSchliessen(); return; }
+  LB.index = naechster;
+  lightboxRendern();
+}
+
+function lightboxRendern() {
+  const m = ST.memes[LB.index];
+  if (!m) { lightboxSchliessen(); return; }
+  document.getElementById('lb_bild').src = m.bild_url;
+  document.getElementById('lb_original').href = m.pinterest_url;
+  document.getElementById('lb_stern').classList.toggle('on', !!m.stern);
+  document.getElementById('lb_details').innerHTML = `
+    <dt>Punkte</dt><dd>${m.punkte ?? '?'}${m.punkte_vorlaeufig ? ' (vorläufig)' : ''}</dd>
+    <dt>Herzen</dt><dd>♥ ${m.herzen ?? '?'}</dd>
+    <dt>Thema</dt><dd>${m.thema || '–'}</dd>
+    <dt>Sprache</dt><dd>${m.sprache_im_bild || '–'}</dd>
+    <dt>Humor-Typ</dt><dd>${m.humor_typ || '–'}</dd>
+    <dt>Wortanzahl im Bild</dt><dd>${m.wortanzahl_im_bild ?? '–'}</dd>
+    <dt>Kurzbeschreibung</dt><dd>${m.kurzbeschreibung || '–'}</dd>
+    <dt>Suchbegriff</dt><dd>${m.suchbegriff || '–'}</dd>
+    <dt>Quelle</dt><dd>${m.quelle || '–'}</dd>
+  `;
+  ST.ausgewaehlt = LB.index; auswahlAnzeigen();
+  bilderVorladenAbIndex(LB.index + 1);
+}
+
+function lightboxOeffnen(index) {
+  LB.index = index;
+  LB.offen = true;
+  document.getElementById('lightbox').classList.add('offen');
+  lightboxRendern();
+}
+
+function lightboxSchliessen() {
+  LB.offen = false;
+  document.getElementById('lightbox').classList.remove('offen');
+}
+
+function lightboxWeiter(richtung) {
+  const neuerIndex = Math.max(0, Math.min(ST.memes.length - 1, LB.index + richtung));
+  if (neuerIndex === LB.index) return;
+  LB.index = neuerIndex;
+  lightboxRendern();
+}
+
+document.getElementById('lb_schliessen').addEventListener('click', lightboxSchliessen);
+document.getElementById('lb_zurueck').addEventListener('click', () => lightboxWeiter(-1));
+document.getElementById('lb_weiter').addEventListener('click', () => lightboxWeiter(1));
+document.getElementById('lightbox').addEventListener('click', (e) => {
+  if (e.target.id === 'lightbox') lightboxSchliessen(); // Klick auf den Hintergrund, nicht auf den Inhalt
+});
+document.querySelector('.lb-aktionen').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-akt]');
+  if (!btn) return;
+  const meme = ST.memes[LB.index];
+  if (!meme) return;
+  if (btn.dataset.akt === 'verwendet') lightboxAktionUndWeiter(aktionVerwendet, meme);
+  else if (btn.dataset.akt === 'aussortiert') lightboxAktionUndWeiter(aktionAussortiert, meme);
+  else if (btn.dataset.akt === 'schon_verwendet') lightboxAktionUndWeiter(aktionSchonVerwendet, meme);
+  else if (btn.dataset.akt === 'stern') lightboxAktionUndWeiter(aktionStern, meme);
+  else if (btn.dataset.akt === 'kopieren') aktionKopieren(meme);
+});
+
+// ============================================================
+// Punkt 5 - Durchgeh-Modus (ein Meme pro Sekunde, nur Tastatur)
+// ============================================================
+// letzterIndex/letzteAktionTyp: fuer Z (rueckgaengig) - die eigentliche
+// Rueckgaengig-Logik pro Feld liegt schon in letzteAktionRueckgaengig()
+// (ST.letzteAktion), hier kommt nur das Zurueckspringen im Durchgeh-Modus dazu.
+const DG = { aktiv: false, index: -1, entschiedenAnzahl: 0, offenAnzahl: null, letzterIndex: null };
+
+function durchgehenRendern() {
+  const m = ST.memes[DG.index];
+  if (!m) { durchgehenBeenden(); return; }
+  document.getElementById('dg_bild').src = m.bild_url;
+  // offenAnzahl kommt einmalig beim Start von /api/memes/anzahl (echte
+  // Trefferzahl fuer den aktuellen Filter) und wird lokal mitgezaehlt -
+  // ein Stern zaehlt bewusst mit als "entschieden" (siehe Auftrag Punkt 4:
+  // auch Stern springt im Durchgeh-Modus weiter), auch wenn er serverseitig
+  // die Trefferzahl nicht veraendert - fuer eine grobe Fortschrittsanzeige
+  // beim schnellen Durchklicken reicht das, ein exakter Re-Fetch pro
+  // Tastendruck waere fuer "ein Meme pro Sekunde" zu langsam.
+  const offenText = DG.offenAnzahl != null ? Math.max(0, DG.offenAnzahl - DG.entschiedenAnzahl) : '?';
+  document.getElementById('dg_status').textContent = `${offenText} offen · ${DG.entschiedenAnzahl} entschieden`;
+  bilderVorladenAbIndex(DG.index + 1);
+}
+
+function durchgehenBeenden() {
+  DG.aktiv = false;
+  document.getElementById('durchgehen').classList.remove('aktiv');
+}
+
+async function durchgehenWeiter() {
+  const naechster = await naechsterVerfuegbarerIndex(DG.index);
+  if (naechster === -1) { durchgehenBeenden(); return; }
+  DG.index = naechster;
+  durchgehenRendern();
+}
+
+async function durchgehenAktion(aktionFn) {
+  const meme = ST.memes[DG.index];
+  if (!meme) return;
+  DG.letzterIndex = DG.index;
+  DG.entschiedenAnzahl++;
+  await aktionFn(meme);
+  await durchgehenWeiter();
+}
+
+// Springt zum vorherigen Meme zurueck UND macht dessen Feld-Aenderung
+// rueckgaengig (nutzt den bereits vorhandenen Rueckgaengig-Mechanismus).
+function durchgehenRueckgaengig() {
+  if (DG.letzterIndex == null) return;
+  letzteAktionRueckgaengig();
+  DG.index = DG.letzterIndex;
+  DG.entschiedenAnzahl = Math.max(0, DG.entschiedenAnzahl - 1);
+  DG.letzterIndex = null;
+  durchgehenRendern();
+}
+
+async function durchgehenStarten() {
+  if (LB.offen) lightboxSchliessen();
+  if (!ST.memes.length && ST.hatMehr) await seiteNachladen();
+  if (!ST.memes.length) { alert('Keine Memes für die aktuellen Filter.'); return; }
+  DG.aktiv = true; DG.index = 0; DG.entschiedenAnzahl = 0; DG.letzterIndex = null;
+  document.getElementById('durchgehen').classList.add('aktiv');
+  durchgehenRendern();
+  try {
+    const r = await fetch('/api/memes/anzahl?' + filterAlsParams(aktuelleFilter()).toString());
+    const d = await r.json();
+    DG.offenAnzahl = d.anzahl;
+    if (DG.aktiv) durchgehenRendern(); // Text mit der echten Zahl nachschieben, falls inzwischen noch offen
+  } catch (e) { DG.offenAnzahl = null; }
+}
+
+document.getElementById('durchgehen_start').addEventListener('click', durchgehenStarten);
+
+// ============================================================
+// TEIL 5 - Steuerungsbereich
+// ============================================================
+function steuerungKlappenInit() {
+  const panel = document.getElementById('steuerung');
+  const eingeklappt = localStorage.getItem('st_eingeklappt') === '1'; // Default: AUFGEKLAPPT
+  panel.classList.toggle('eingeklappt', eingeklappt);
+  document.getElementById('st_pfeil').textContent = eingeklappt ? '▸' : '▾';
+  document.getElementById('st_kopf').addEventListener('click', () => {
+    const jetztEingeklappt = !panel.classList.contains('eingeklappt');
+    panel.classList.toggle('eingeklappt', jetztEingeklappt);
+    document.getElementById('st_pfeil').textContent = jetztEingeklappt ? '▸' : '▾';
+    localStorage.setItem('st_eingeklappt', jetztEingeklappt ? '1' : '0');
+    if (!jetztEingeklappt) { warteschlangeLaden(); begriffeLaden(); einstellungenLaden(); }
+  });
+}
+
+// 5a
+async function neuenSuchlaufAnlegen() {
+  const begriff = document.getElementById('st_begriff').value.trim();
+  const sprache = document.getElementById('st_sprache').value;
+  if (!begriff) return;
+  try {
+    await apiPost('/api/warteschlange', { suchbegriff: begriff, sprache });
+    document.getElementById('st_begriff').value = '';
+    toastZeigen('In Warteschlange gestellt ✓', () => {});
+    warteschlangeLaden();
+  } catch (e) { alert('Fehler: ' + e.message); }
+}
+document.getElementById('st_queue_btn').addEventListener('click', neuenSuchlaufAnlegen);
+document.getElementById('st_begriff').addEventListener('keydown', (e) => { if (e.key === 'Enter') neuenSuchlaufAnlegen(); });
+
+// 5b
+async function warteschlangeEntfernen(id) {
+  try {
+    const r = await fetch(`/api/warteschlange/${id}`, { method: 'DELETE' });
+    if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.fehler || ('HTTP ' + r.status)); }
+    warteschlangeLaden();
+  } catch (e) { alert('Fehler: ' + e.message); }
+}
+
+// Punkt 4b: Reihenfolge per Pfeil hoch/runter.
+async function warteschlangeVerschieben(id, richtung) {
+  try {
+    await apiPost(`/api/warteschlange/${id}/verschieben`, { richtung });
+    warteschlangeLaden();
+  } catch (e) { alert('Fehler: ' + e.message); }
+}
+
+async function warteschlangeLaden() {
+  const r = await fetch('/api/warteschlange');
+  const d = await r.json();
+  const host = document.getElementById('st_warteschlange');
+  if (!d.eintraege.length) { host.innerHTML = '<span class="st-dim">(leer)</span>'; return; }
+  const wartende = d.eintraege.filter((e) => e.status === 'wartend');
+  host.innerHTML = d.eintraege.map((e) => {
+    const wartendIdx = wartende.indexOf(e);
+    return `
+    <div class="st-warte-eintrag ${e.status === 'laeuft' ? 'laeuft' : ''}">
+      <span>${e.status === 'laeuft' ? '▶ LÄUFT GERADE:' : '⏳'} ${e.suchbegriff} (${e.sprache})${e.status === 'laeuft' ? ' – ' + (e.gefunden_bisher ?? 0) + ' gefunden' : ''}</span>
+      ${e.status === 'wartend' ? `
+        <span>
+          <button class="st-btn-klein" onclick="warteschlangeVerschieben(${e.id},'hoch')" ${wartendIdx === 0 ? 'disabled' : ''} title="Nach oben">▲</button>
+          <button class="st-btn-klein" onclick="warteschlangeVerschieben(${e.id},'runter')" ${wartendIdx === wartende.length - 1 ? 'disabled' : ''} title="Nach unten">▼</button>
+          <button class="st-btn-klein" onclick="warteschlangeEntfernen(${e.id})" title="Entfernen">✕</button>
+        </span>` : ''}
+    </div>`;
+  }).join('');
+}
+
+// Punkt 4c
+async function laeufeLaden() {
+  const r = await fetch('/api/laeufe');
+  const d = await r.json();
+  const host = document.getElementById('st_laeufe');
+  if (!d.laeufe.length) { host.innerHTML = '<span class="st-dim">(noch keine abgeschlossenen Läufe)</span>'; return; }
+  const statusText = { fertig: '✓ fertig', abgebrochen: '⏹ abgebrochen', fehler: '✗ Fehler' };
+  const dauer = (start, ende) => {
+    if (!start || !ende) return '?';
+    const sek = Math.max(0, Math.round((new Date(ende) - new Date(start)) / 1000));
+    return sek < 60 ? `${sek}s` : `${Math.round(sek / 60)} Min`;
+  };
+  host.innerHTML = `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px">
+    <tr style="color:var(--dim);text-align:left">
+      <th style="padding:3px 6px">Art</th><th>Start</th><th>Dauer</th><th>Gefunden</th><th>Angenommen</th><th>Status</th>
+    </tr>
+    ${d.laeufe.map((l) => `
+      <tr style="border-top:1px solid var(--line)">
+        <td style="padding:3px 6px">${laufArtText(l)}</td>
+        <td>${l.gestartet_am ? new Date(l.gestartet_am).toLocaleString('de-DE') : '?'}</td>
+        <td>${dauer(l.gestartet_am, l.beendet_am)}</td>
+        <td>${l.gefunden_anzahl}</td>
+        <td>${l.angenommen_anzahl}</td>
+        <td>${statusText[l.status] || l.status}</td>
+      </tr>`).join('')}
+  </table></div>`;
+}
+
+// 5c
+async function begriffeLaden() {
+  const r = await fetch('/api/begriffe');
+  const d = await r.json();
+  const host = document.getElementById('st_begriffe');
+  host.innerHTML = d.themen.map((t) => `
+    <div class="st-thema">
+      <div class="st-thema-titel">${t.thema}</div>
+      ${t.eintraege.map((e) => `
+        <div class="st-begriff-zeile ${e.aktiv ? '' : 'st-dim'}">
+          <span><label style="cursor:pointer"><input type="checkbox" ${e.aktiv ? 'checked' : ''} onchange="begriffAktivSetzen('${t.thema.replace(/'/g, "\\'")}', '${e.sprache}', '${e.begriff.replace(/'/g, "\\'")}', this.checked)"> [${e.sprache}] ${e.begriff}</label> <span class="st-dim">(${e.gefunden} gefunden, ${e.angenommen} angenommen)</span></span>
+          <span>
+            <button class="st-btn-klein" onclick="begriffNochmal('${e.sprache}', '${e.begriff.replace(/'/g, "\\'")}')" title="Nochmal laufen lassen">↻</button>
+            <button class="st-btn-klein" onclick="begriffEntfernen('${t.thema.replace(/'/g, "\\'")}', '${e.sprache}', '${e.begriff.replace(/'/g, "\\'")}')" title="Entfernen">✕</button>
+          </span>
+        </div>`).join('')}
+    </div>`).join('') || '<span class="st-dim">(keine Begriffe gespeichert)</span>';
+}
+
+async function begriffAktivSetzen(thema, sprache, begriff, aktiv) {
+  try {
+    await apiPost('/api/begriffe/aktiv', { thema, sprache, begriff, aktiv });
+    toastZeigen(aktiv ? 'Begriff aktiviert ✓' : 'Begriff deaktiviert ✓', () => {});
+    begriffeLaden();
+  } catch (e) { alert('Fehler: ' + e.message); }
+}
+
+async function begriffNochmal(sprache, begriff) {
+  try {
+    await apiPost('/api/begriffe/nochmal', { sprache, begriff });
+    toastZeigen('In Warteschlange gestellt ✓', () => {});
+    warteschlangeLaden();
+  } catch (e) { alert('Fehler: ' + e.message); }
+}
+
+async function begriffEntfernen(thema, sprache, begriff) {
+  try {
+    const r = await fetch('/api/begriffe', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ thema, sprache, begriff }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    begriffeLaden();
+  } catch (e) { alert('Fehler: ' + e.message); }
+}
+
+document.getElementById('bg_hinzufuegen').addEventListener('click', async () => {
+  const thema = document.getElementById('bg_thema').value.trim();
+  const sprache = document.getElementById('bg_sprache').value;
+  const begriff = document.getElementById('bg_begriff').value.trim();
+  if (!thema || !begriff) return;
+  try {
+    await apiPost('/api/begriffe', { thema, sprache, begriff });
+    document.getElementById('bg_thema').value = '';
+    document.getElementById('bg_begriff').value = '';
+    toastZeigen('Begriff hinzugefügt ✓', () => {});
+    begriffeLaden();
+  } catch (e) { alert('Fehler: ' + e.message); }
+});
+
+// 5d
+async function prozessAktion(name, aktion) {
+  try {
+    await apiPost(`/api/prozess/${name}/${aktion}`);
+    toastZeigen(`${name} ${aktion === 'start' ? 'gestartet' : 'gestoppt'} ✓`, () => {});
+    setTimeout(() => { kopfLaden(); prozesseAnzeigen(); }, 1200); // pm2 braucht einen Moment
+  } catch (e) { alert('Fehler: ' + e.message); }
+}
+
+async function prozesseAnzeigen() {
+  const r = await fetch('/api/kopf');
+  const d = await r.json();
+  const zeile = (label, name, laeuft) => `
+    <div class="st-zeile" style="justify-content:space-between">
+      <span><span class="status-punkt ${laeuft === null ? 'status-unbekannt' : laeuft ? 'status-an' : 'status-aus'}"></span>${label}</span>
+      <span>
+        <button class="st-btn-klein" onclick="prozessAktion('${name}','start')" ${laeuft ? 'disabled' : ''}>Start</button>
+        <button class="st-btn-klein st-btn-stop" onclick="prozessAktion('${name}','stop')" ${!laeuft ? 'disabled' : ''}>Stop</button>
+      </span>
+    </div>`;
+  document.getElementById('st_prozesse').innerHTML =
+    zeile('Sammler', 'sammler', d.sammlerLaeuft) + zeile('Bilderkennung', 'vision', d.visionLaeuft);
+}
+
+// 5e / Punkt 2
+async function einstellungenLaden() {
+  const r = await fetch('/api/einstellungen');
+  const d = await r.json();
+  document.getElementById('st_automatik').checked = d.automatikBetrieb;
+  document.getElementById('st_startseite').checked = d.quelleStartseiteAktiv;
+  document.getElementById('st_aehnliche').checked = d.quelleAehnlichePinsAktiv;
+}
+document.getElementById('st_automatik').addEventListener('change', (e) => {
+  apiPost('/api/einstellungen', { automatikBetrieb: e.target.checked }).then(() => { toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}); kopfLaden(); });
+});
+document.getElementById('st_startseite').addEventListener('change', (e) => {
+  apiPost('/api/einstellungen', { quelleStartseiteAktiv: e.target.checked }).then(() => toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}));
+});
+document.getElementById('st_aehnliche').addEventListener('change', (e) => {
+  apiPost('/api/einstellungen', { quelleAehnlichePinsAktiv: e.target.checked }).then(() => toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}));
+});
+
+// Punkt 3
+document.getElementById('st_abbrechen_btn').addEventListener('click', async () => {
+  try {
+    await apiPost('/api/lauf/abbrechen');
+    toastZeigen('Abbruch angefordert - der laufende Durchgang stoppt in Kürze.', () => {});
+    setTimeout(kopfLaden, 1500);
+  } catch (e) { alert('Fehler: ' + e.message); }
+});
+
+function steuerungInit() {
+  steuerungKlappenInit();
+  prozesseAnzeigen();
+  warteschlangeLaden();
+  begriffeLaden();
+  einstellungenLaden();
+  laeufeLaden();
+  setInterval(warteschlangeLaden, 5000);
+  setInterval(prozesseAnzeigen, 15000);
+  setInterval(laeufeLaden, 20000);
+}
+
+// ============================================================
+// Start
+// ============================================================
+function filterAusUrlUebernehmen() {
+  const f = filterAusUrl();
+  document.getElementById('f_sort').value = f.sort;
+  document.getElementById('f_thema').value = f.thema;
+  document.getElementById('f_sprache').value = f.sprache;
+  document.getElementById('f_quelle').value = f.quelle;
+  document.getElementById('f_suchbegriff').value = f.suchbegriff;
+  document.getElementById('f_von').value = f.punkteVon;
+  document.getElementById('f_bis').value = f.punkteBis;
+  document.getElementById('f_unbenutzt').checked = f.nurUnbenutzt;
+}
+
+document.querySelectorAll('.filterleiste select, .filterleiste input').forEach((el) => {
+  el.addEventListener('change', () => { urlAktualisieren(); rasterZuruecksetzenUndLaden(); });
+});
+
+(async function start() {
+  await filterOptionenLaden();
+  filterAusUrlUebernehmen(); // NACH dem Fuellen der Dropdowns, sonst geht der Wert beim Neu-Fuellen verloren
+  kopfLaden();
+  setInterval(kopfLaden, 15000); // Kopfbereich haelt sich selbst aktuell, waehrend man im Raster arbeitet
+  rasterZuruecksetzenUndLaden();
+  steuerungInit();
+})();
+</script>
+</body>
+</html>

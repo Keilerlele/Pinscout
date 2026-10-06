@@ -1,0 +1,33 @@
+# Abhaengigkeiten - werden per npm install neu erzeugt
+node_modules/
+
+# Geheimnisse - API-Schluessel, Cookie-Session
+.env
+cookies.json
+
+# debug_*.json werden NICHT ignoriert (bewusst) - echte, nachgemessene
+# Pinterest-API-Antwort-Beispiele, im Code referenziert (siehe mitschnitt.js),
+# wertvolle Referenz, keine generierten/sensiblen Daten.
+
+# Datenbank (Produktionsdaten, kein Testbestand) - inkl. WAL/SHM-Begleitdateien
+pins.db
+pins.db-shm
+pins.db-wal
+pins.db-journal
+
+# Gesammelte/angenommene Bilder - Produktionsdaten, kein Code
+roh/
+ausgabe/
+
+# Mitschnitt-Beispieldateien (Debug-Hilfen, keine Quelldaten)
+debug_*.json
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor/OS
+.DS_Store
+
+# Claude-Code-Sitzungsdaten (lokal, nichts zum Versionieren)
+.claude/

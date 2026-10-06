@@ -1,0 +1,19 @@
+{
+  "_hinweis": "Punkte-Tabelle nach Sprache des Suchbegriffs bzw. der Quelle. Absteigend sortiert - die Bewertung nimmt die erste Zeile, deren minHerzen erreicht wird. Wer die letzte Zeile nicht erreicht, bekommt status=zu_wenig_herzen.",
+  "deutsch": [
+    { "punkte": 10, "minHerzen": 1500 },
+    { "punkte": 9, "minHerzen": 900 },
+    { "punkte": 8, "minHerzen": 700 },
+    { "punkte": 7, "minHerzen": 450 },
+    { "punkte": 6, "minHerzen": 350 },
+    { "punkte": 5, "minHerzen": 250 }
+  ],
+  "englisch": [
+    { "punkte": 10, "minHerzen": 20000 },
+    { "punkte": 9, "minHerzen": 10000 },
+    { "punkte": 8, "minHerzen": 8000 },
+    { "punkte": 7, "minHerzen": 5000 },
+    { "punkte": 6, "minHerzen": 2000 },
+    { "punkte": 5, "minHerzen": 1000 }
+  ]
+}

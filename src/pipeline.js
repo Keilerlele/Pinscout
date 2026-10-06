@@ -1,0 +1,223 @@
+// pipeline.js - Stufe 3 (Herzen - direkt aus der Quelle wenn vorhanden, sonst
+// gedrosselte Einzelabfrage als Rueckfallebene) und Schritt A (sprachfreier
+// Vorfilter nach Herzen). Stufe 5/6 (Bild+Dedupe, Ablage) stehen in bild.js
+// bzw. ablage.js.
+//
+// GEAENDERT (zwei Umbauten nacheinander):
+// 1. Stufe 2 (Grobfilter nach saves) komplett entfallen. Ein echter
+//    Mitschnitt zeigte, dass die Suche aggregated_pin_data.aggregated_stats
+//    nicht mehr liefert (nur noch {node_id, has_xy_tags}), aber
+//    reaction_counts (die Herz-Zahl) direkt im Suchergebnis mitkommt.
+// 2. Die alte Stufe 4 (Bewertung per fixer Punkte-Tabelle bewertung.json,
+//    je nach sprache_begriff) ist ERSETZT durch einen sprachfreien Vorfilter:
+//    innerhalb eines Suchlaufs sind deutsche und englische Memes gemischt,
+//    Englische haben systematisch mehr Herzen - eine gemeinsame Punkte-
+//    Tabelle benachteiligt deutsche Memes unabhaengig von der Qualitaet. Die
+//    echte Sprache steht erst nach der Bilderkennung fest (naechster
+//    Schritt). Deshalb jetzt: pro lauf_id nach Herzen sortieren, oberste
+//    vorfilterAnteil-Prozent (UND >= vorfilterMindestHerzen) werden
+//    status=vorgemerkt und laufen normal weiter durch Stufe 5/6 (Bild+
+//    Dedupe+Ablage) - OHNE Punktevergabe. punkteBerechnen()/bewertung.json
+//    bleiben unten stehen, aber unbenutzt: Schritt B (Endbewertung nach der
+//    Bilderkennung, rangbasiert je lauf_id+erkannter Bildsprache) ist
+//    explizit noch nicht gebaut, nur die Spalten dafuer sind vorbereitet
+//    (siehe db.js: lauf_id, rang_im_lauf, laufgroesse).
+//
+// saves/repins bleiben als Spalten bestehen, sind aber bei den meisten
+// Quellen leer (siehe mitschnitt.js).
+
+const db = require('./db');
+const { warte, zufaelligeWartezeit } = require('./mitschnitt');
+const { laufzeitInfo } = require('./browser');
+const { pinDetailUrl } = require('./quellen');
+
+// x-app-version taucht (echt getestet) NUR bei Anfragen auf, die von einer
+// Pin-Detailseite ausgehen - blosses Scrollen auf Suche/Startseite reicht
+// nicht. Einmaliger Bootstrap: kurz eine echte Pin-Seite oeffnen, warten bis
+// der Header auftaucht, danach fuer den Rest des Programmlaufs gecacht
+// (siehe browser.js: laufzeitInfo.appVersion).
+async function appVersionSicherstellen(page, pinId, log) {
+  if (laufzeitInfo.appVersion) return true;
+  log(`[herzen] x-app-version noch unbekannt - oeffne Pin ${pinId} einmalig, um sie mitzulesen`);
+  try {
+    await page.goto(pinDetailUrl(pinId), { waitUntil: 'domcontentloaded', timeout: 15000 });
+    for (let i = 0; i < 10 && !laufzeitInfo.appVersion; i++) {
+      await warte(500);
+    }
+  } catch (e) {
+    log(`[herzen] Bootstrap-Aufruf fuer x-app-version fehlgeschlagen: ${e.message}`);
+  }
+  if (!laufzeitInfo.appVersion) {
+    log('[herzen] x-app-version konnte auch nach Bootstrap-Versuch nicht ermittelt werden.');
+    return false;
+  }
+  log(`[herzen] x-app-version ermittelt: ${laufzeitInfo.appVersion}`);
+  return true;
+}
+
+// NICHT MEHR AUFGERUFEN (siehe Kommentar oben) - bleibt fuer Schritt B
+// (Endbewertung) stehen, weil unklar ist, ob/wie die absolute
+// Herzen-Schwellen-Tabelle dort wiederverwendet wird (dort soll stattdessen
+// der Rang innerhalb lauf_id+erkannter Bildsprache die Punkte ergeben).
+// Punkte-Tabelle ist in bewertung.json absteigend sortiert - die erste
+// Zeile, deren minHerzen erreicht wird, gewinnt.
+function punkteBerechnen(herzen, spracheBegriff, bewertungConfig) {
+  const schluessel = spracheBegriff === 'en' ? 'englisch' : 'deutsch';
+  const tabelle = bewertungConfig[schluessel];
+  for (const zeile of tabelle) {
+    if (herzen >= zeile.minHerzen) return zeile.punkte;
+  }
+  return null;
+}
+
+// Die vom Auftrag exakt vorgegebene Einzelabfrage - nur noch Rueckfallebene
+// fuer Pins, die ihre Herz-Zahl nicht schon beim Sammeln mitbekommen haben.
+// Laeuft per page.evaluate()+fetch() aus der geladenen Pinterest-Seite
+// heraus, damit Cookies automatisch mitgeschickt werden.
+//
+// WICHTIG (echt getestet, nicht geraten): ein CSRF-Header alleine reichte
+// NICHT - Pinterest antwortete weiterhin mit HTTP 403 "Invalid Resource
+// Request". Erst der komplette Header-Satz, den Pinterests eigenes Frontend
+// bei einem echten Pin-Aufruf mitschickt (per Netzwerk-Mitschnitt ermittelt),
+// brachte HTTP 200: x-requested-with, x-pinterest-source-url,
+// x-pinterest-appstate, x-pinterest-pws-handler UND x-app-version. Letzterer
+// ist ein Build-Hash, der sich bei jedem Pinterest-Deploy aendert - wird
+// deshalb nicht fest eingetragen, sondern laufend aus echten Anfragen der
+// Seite selbst mitgelesen (siehe browser.js: laufzeitInfo.appVersion).
+async function herzenAbfragen(page, pinId, log) {
+  const bereit = await appVersionSicherstellen(page, pinId, log);
+  if (!bereit) return null;
+
+  const data = JSON.stringify({ options: { id: pinId, field_set_key: 'auth_web_main_pin' }, context: {} });
+  const url = `/resource/PinResource/get/?source_url=${encodeURIComponent('/pin/' + pinId + '/')}&data=${encodeURIComponent(data)}`;
+  try {
+    const ergebnis = await page.evaluate(async ({ u, pinUrl, appVersion }) => {
+      const antwort = await fetch(u, {
+        credentials: 'same-origin',
+        headers: {
+          'x-requested-with': 'XMLHttpRequest',
+          accept: 'application/json, text/javascript, */*, q=0.01',
+          'x-pinterest-source-url': pinUrl,
+          'x-pinterest-appstate': 'active',
+          'x-pinterest-pws-handler': 'www/pin/[id].js',
+          'x-app-version': appVersion,
+        },
+      });
+      if (!antwort.ok) return { fehler: `HTTP ${antwort.status}` };
+      const json = await antwort.json().catch(() => null);
+      if (!json) return { fehler: 'Antwort war kein gueltiges JSON' };
+      return { reactionCounts: json?.resource_response?.data?.reaction_counts ?? null };
+    }, { u: url, pinUrl: `/pin/${pinId}/`, appVersion: laufzeitInfo.appVersion });
+    if (ergebnis.fehler) {
+      log(`[herzen] Pin ${pinId}: ${ergebnis.fehler} - werte als zu_wenig_herzen`);
+      return null;
+    }
+    return ergebnis.reactionCounts;
+  } catch (e) {
+    log(`[herzen] Pin ${pinId}: Abfrage fehlgeschlagen (${e.message}) - werte als zu_wenig_herzen`);
+    return null;
+  }
+}
+
+// Stufe 3, fuer ALLE gesammelten Pins eines Laufs (kein Grobfilter mehr
+// davor). Pins, die ihre Herz-Zahl schon aus der Quelle mitbringen
+// (pin.herzen != null, siehe mitschnitt.js), werden SOFORT uebernommen -
+// keine Netzwerk-Abfrage, keine Wartezeit. Nur fuer Pins OHNE Herz-Zahl
+// greift die gedrosselte Einzelabfrage (max. 1 alle 3s + Zufallsschwankung).
+// Reine Herzen-Beschaffung - KEINE Bewertung mehr hier (siehe Schritt A
+// weiter unten). Gibt alle Pins zurueck, die eine Herz-Zahl bekommen haben
+// (egal wie hoch) - Pins ohne ermittelbare Herz-Zahl werden hier schon
+// status=zu_wenig_herzen gesetzt, weil sie fuer den Vorfilter sowieso nie in
+// Frage kaemen.
+async function herzenSicherstellen(page, conn, kandidaten, einstellungen, log, pruefeAbbruchFn) {
+  const mitHerzen = [];
+  let herzenDirektAusQuelle = 0;
+  let herzenPerEinzelabfrage = 0;
+  let ohneHerzen = 0;
+
+  for (const pin of kandidaten) {
+    pruefeAbbruchFn?.(); // Punkt 3: diese Schleife kann pro Pin mehrere Sekunden dauern (Einzelabfrage-Drosselung)
+    let herzen = pin.herzen;
+    if (herzen == null) {
+      const reactionCounts = await herzenAbfragen(page, pin.pin_id, log);
+      // Drosselung gilt nur fuer tatsaechlich gestellte Einzelabfragen - Pins
+      // mit Herz-Zahl direkt aus der Quelle brauchen keine Wartezeit.
+      const wartezeit = zufaelligeWartezeit(
+        einstellungen.herzenAbfrageWartezeitMs,
+        einstellungen.herzenAbfrageWartezeitMs + einstellungen.herzenAbfrageZufallszuschlagMs
+      );
+      await warte(wartezeit);
+      herzen = reactionCounts && typeof reactionCounts['1'] === 'number' ? reactionCounts['1'] : null;
+      herzenPerEinzelabfrage++;
+    } else {
+      herzenDirektAusQuelle++;
+    }
+
+    if (herzen == null) {
+      db.statusSetzen(conn, pin.pin_id, 'zu_wenig_herzen');
+      ohneHerzen++;
+      continue;
+    }
+    db.herzenUndPunkteSetzen(conn, pin.pin_id, herzen, null); // punkte bleibt NULL bis Schritt B
+    mitHerzen.push({ ...pin, herzen });
+  }
+
+  log(
+    `[herzen] ${kandidaten.length} geprueft (${herzenDirektAusQuelle}x direkt aus der Quelle, ${herzenPerEinzelabfrage}x per Einzelabfrage nachgeladen), ` +
+    `${mitHerzen.length} mit Herz-Zahl, ${ohneHerzen} ohne ermittelbare Herz-Zahl -> zu_wenig_herzen`
+  );
+  return mitHerzen;
+}
+
+// Schritt A (Vorfilter): sprachfrei, nur nach Herzen, INNERHALB eines
+// Laufs (lauf_id) - siehe grosser Kommentar oben, warum eine gemeinsame
+// Bewertung deutsche Memes benachteiligen wuerde. Vergibt KEINE Punkte,
+// nur status=vorgemerkt (oberste vorfilterAnteil-Prozent UND >=
+// vorfilterMindestHerzen) oder status=zu_wenig_herzen (Rest). Jeder Pin mit
+// Herz-Zahl bekommt seinen Rang + die Laufgroesse gespeichert, unabhaengig
+// vom Ergebnis - fuer eine spaetere Auswertung interessant.
+//
+// aehnlichePinsAnteil bestimmt zusaetzlich, welche vorgemerkten Pins das
+// Einsammeln "Aehnlicher Pins" ausloesen (oberste X% des Laufs, ersetzt die
+// alte Schwelle "ab 7 Punkten" - die gibt es hier ja nicht mehr).
+function vorfilterAnwenden(conn, laufId, mitHerzen, einstellungen, log) {
+  const laufgroesse = mitHerzen.length;
+  if (laufgroesse < einstellungen.vorfilterMindestPins) {
+    log(
+      `[vorfilter] Lauf ${laufId} unvollstaendig: nur ${laufgroesse} Pins mit Herzzahl ` +
+      `(Minimum ${einstellungen.vorfilterMindestPins}) - Vorfilter laeuft trotzdem, aber die Rangfolge ist auf duenner Basis.`
+    );
+  }
+
+  const sortiert = [...mitHerzen].sort((a, b) => b.herzen - a.herzen);
+  const vorfilterGrenze = Math.floor(laufgroesse * einstellungen.vorfilterAnteil);
+  const aehnlicheGrenze = Math.floor(laufgroesse * einstellungen.aehnlichePinsAnteil);
+
+  const vorgemerkt = [];
+  sortiert.forEach((pin, i) => {
+    const rang = i + 1; // 1-basiert, 1 = meiste Herzen
+    const inOberstenAnteil = i < vorfilterGrenze;
+    const genugHerzen = pin.herzen >= einstellungen.vorfilterMindestHerzen;
+    // 'wird_geladen' statt direkt 'vorgemerkt': der Download passiert erst
+    // NACH diesem Aufruf (siehe index.js). Wuerde hier schon 'vorgemerkt'
+    // stehen, aber der Sammler wird genau in diesem Moment neu gestartet,
+    // bliebe ein Pin ohne dateipfad liegen ("Zombie") - vision.js wuerde ihn
+    // nie mehr los. 'vorgemerkt' wird jetzt AUSSCHLIESSLICH gemeinsam mit
+    // dateipfad in derselben statusSetzen()-Aktualisierung vergeben (siehe
+    // index.js: pinHerunterladenUndFinalisieren).
+    const status = (inOberstenAnteil && genugHerzen) ? 'wird_geladen' : 'zu_wenig_herzen';
+    db.vorfilterErgebnisSetzen(conn, pin.pin_id, { rang, laufgroesse, status });
+    if (status === 'wird_geladen') {
+      vorgemerkt.push({ ...pin, rang_im_lauf: rang, laufgroesse, aehnlicheAusloesen: i < aehnlicheGrenze });
+    }
+  });
+
+  log(
+    `[vorfilter] Lauf ${laufId}: ${laufgroesse} mit Herzzahl, oberste ${Math.round(einstellungen.vorfilterAnteil * 100)}% ` +
+    `UND >= ${einstellungen.vorfilterMindestHerzen} Herzen -> ${vorgemerkt.length}x wird_geladen, ` +
+    `${laufgroesse - vorgemerkt.length}x zu_wenig_herzen`
+  );
+  return vorgemerkt;
+}
+
+module.exports = { punkteBerechnen, herzenAbfragen, herzenSicherstellen, vorfilterAnwenden };
