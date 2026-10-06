@@ -20,7 +20,7 @@
 const fs = require('fs');
 const path = require('path');
 const dbMod = require('./src/db');
-const { browserStarten, pruefeAngemeldet } = require('./src/browser');
+const { browserStarten, pruefeAngemeldet, PinterestGesperrtError, TageslimitErreichtError } = require('./src/browser');
 const { seiteMitschneiden, warte } = require('./src/mitschnitt');
 const { suchUrl, STARTSEITE_URL, pinDetailUrl, themaFuerBegriff } = require('./src/quellen');
 const { herzenSicherstellen, vorfilterAnwenden } = require('./src/pipeline');
@@ -70,6 +70,22 @@ function pruefeZeitlimit(startZeitpunkt, maxMinuten) {
   }
 }
 
+// Notbremse (2a): unterbrechbares Warten fuer den Leer-Durchlauf-Backoff -
+// schlaeft in 15s-Schritten statt am Stueck, damit ein Nutzer-Abbruch oder
+// das Zeitlimit eine lange Wartezeit (bis zu 60 Minuten) nicht blind
+// durchlaufen laesst, bevor sie wirken.
+async function warteUnterbrechbar(conn, gesamtMs, startZeitpunkt, maxMinuten) {
+  const schrittMs = 15000;
+  let verstrichenMs = 0;
+  while (verstrichenMs < gesamtMs) {
+    pruefeAbbruch(conn);
+    pruefeZeitlimit(startZeitpunkt, maxMinuten);
+    const dauer = Math.min(schrittMs, gesamtMs - verstrichenMs);
+    await warte(dauer);
+    verstrichenMs += dauer;
+  }
+}
+
 // Schritt 1.2: ist die taeglich konfigurierte Startuhrzeit (HH:MM,
 // lokale Serverzeit) bereits erreicht? ">=" statt "===", damit ein kurz
 // verpasster Moment (Prozess war z.B. gerade in einem anderen Lauf
@@ -116,6 +132,14 @@ async function pinHerunterladenUndFinalisieren(conn, pin, bekanntePhashes, log) 
     bekanntePhashes.push({ pin_id: pin.pin_id, phash: hash });
     return { ok: true, doppelt: false };
   } catch (e) {
+    // Notbremse (2e): Bild-Downloads laufen per rohem fetch() (bild.js),
+    // NICHT durch browser.js' geheZuUndPruefen() - ein HTTP 429 von
+    // Pinterests Bild-CDN (i.pinimg.com) muss deshalb hier gesondert erkannt
+    // und durchgeworfen werden, sonst wuerde es als gewoehnlicher
+    // Download-Fehler verschluckt und die Notbremse griffe nie.
+    if (/HTTP 429/.test(e.message)) {
+      throw new PinterestGesperrtError(`Bild-Download gedrosselt (429) bei Pin ${pin.pin_id}: ${e.message}`);
+    }
     log(`[bild] Pin ${pin.pin_id}: ${e.message} - bleibt auf wird_geladen, wird beim naechsten Start erneut versucht`);
     return { ok: false };
   }
@@ -211,6 +235,7 @@ async function aehnlichePinsEinsammelnUndVerarbeiten({ conn, page, originPin }) 
       speichernFn: (pin) => dbMod.pinEinfuegenFallsNeu(conn, pin),
       log,
       pruefeAbbruchFn: () => pruefeAbbruch(conn),
+      conn,
     });
     await pruefeAngemeldet(page);
 
@@ -226,9 +251,9 @@ async function aehnlichePinsEinsammelnUndVerarbeiten({ conn, page, originPin }) 
     });
     dbMod.laufAbschliessen(conn, laufId, 'fertig');
   } catch (e) {
-    if (e instanceof LaufAbgebrochenError) {
+    if (e instanceof LaufAbgebrochenError || e instanceof TageslimitErreichtError || e instanceof PinterestGesperrtError) {
       dbMod.laufAbschliessen(conn, laufId, 'abgebrochen');
-      throw e; // weiterwerfen - ein Abbruch soll auch den Hauptdurchlauf sofort stoppen, nicht nur diesen Teil
+      throw e; // weiterwerfen - Abbruch/Notbremse sollen auch den Hauptdurchlauf sofort stoppen, nicht nur diesen Teil
     }
     log(`[aehnliche] Einsammeln fuer Pin ${originPin.pin_id} fehlgeschlagen (${e.message}) - Hauptdurchlauf laeuft normal weiter.`);
     dbMod.laufAbschliessen(conn, laufId, 'fehler');
@@ -275,6 +300,7 @@ async function einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlan
       speichernFn: (pin) => dbMod.pinEinfuegenFallsNeu(conn, pin),
       log,
       pruefeAbbruchFn: () => { pruefeAbbruch(conn); zusatzAbbruchFn?.(); },
+      conn,
     });
     await pruefeAngemeldet(page); // Sicherheitsnetz: Session kann auch mitten im Scrollen ablaufen
 
@@ -299,21 +325,34 @@ async function einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlan
     }
     return ergebnis; // Schritt 1.2: der taegliche Startseiten-Lauf braucht heruntergeladenAnzahl fuer sein Tagesziel
   } catch (e) {
-    if (e instanceof LaufAbgebrochenError) {
-      // Punkt 3 (Nutzer-Abbruch) ODER Schritt 1.2 (Zeitlimit): bereits
-      // gefundene Pins bleiben in der DB (nichts wird geloescht), nur der
-      // Lauf-Status aendert sich. Kein echter Fehler - wird aber (anders als
-      // frueher) an den Aufrufer WEITERGEWORFEN, der entscheidet, ob er (z.B.
-      // beim naechsten Warteschlangen-Eintrag) trotzdem weitermacht oder
-      // (z.B. Zeitlimit/Nutzer-Abbruch beim taeglichen Lauf) ganz aufhoert.
+    if (e instanceof LaufAbgebrochenError || e instanceof TageslimitErreichtError) {
+      // Punkt 3 (Nutzer-Abbruch) ODER Schritt 1.2 (Zeitlimit) ODER Notbremse
+      // 2d (hartes Tages-Seitenaufruflimit): bereits gefundene Pins bleiben
+      // in der DB (nichts wird geloescht), nur der Lauf-Status aendert sich.
+      // Kein echter Fehler - wird aber (anders als frueher) an den Aufrufer
+      // WEITERGEWORFEN, der entscheidet, ob er (z.B. beim naechsten
+      // Warteschlangen-Eintrag) trotzdem weitermacht oder (z.B. Zeitlimit/
+      // Nutzer-Abbruch beim taeglichen Lauf) ganz aufhoert.
       log(`[abbruch] Durchlauf ${laufId} abgebrochen (${e.message}) - bereits gefundene Pins bleiben gespeichert.`);
       dbMod.laufAbschliessen(conn, laufId, 'abgebrochen');
       if (warteschlangeId) {
         dbMod.warteschlangeStatusSetzen(conn, warteschlangeId, 'abgebrochen', { beendet_am: new Date().toISOString() });
       }
       // Nur bei einem echten Nutzer-Klick zuruecksetzen - bei einem reinen
-      // Zeitlimit-Stopp war das DB-Flag ohnehin nie gesetzt (kein Klick).
-      if (!(e instanceof ZeitlimitErreichtError)) dbMod.abbruchZuruecksetzen(conn);
+      // Zeitlimit-/Tageslimit-Stopp war das DB-Flag ohnehin nie gesetzt (kein Klick).
+      if (!(e instanceof ZeitlimitErreichtError) && !(e instanceof TageslimitErreichtError)) dbMod.abbruchZuruecksetzen(conn);
+      throw e;
+    }
+    if (e instanceof PinterestGesperrtError) {
+      // Notbremse (2c): KEIN "echter Fehler" im alten Sinn (kein Cookie-/
+      // Seitenformat-Problem) - aber auch kein sauberer Abbruch wie oben.
+      // laeuft() wird 'fehler', aber die eigentliche Sperr-Reaktion (24h-
+      // Pause setzen) passiert zentral in haupt(), das diese Fehlerklasse
+      // gesondert abfaengt - hier nur weiterwerfen.
+      dbMod.laufAbschliessen(conn, laufId, 'fehler');
+      if (warteschlangeId) {
+        dbMod.warteschlangeStatusSetzen(conn, warteschlangeId, 'abgebrochen', { beendet_am: new Date().toISOString() });
+      }
       throw e;
     }
     dbMod.laufAbschliessen(conn, laufId, 'fehler');
@@ -337,11 +376,11 @@ async function warteschlangeAbarbeiten(conn, page) {
     try {
       await einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlangeId: eintrag.id });
     } catch (e) {
-      if (e instanceof LaufAbgebrochenError) {
+      if (e instanceof LaufAbgebrochenError || e instanceof TageslimitErreichtError) {
         log(`[warteschlange] Abgebrochen (${e.message}) - verbleibende Eintraege bleiben in der Warteschlange stehen.`);
         return;
       }
-      throw e;
+      throw e; // echter Fehler ODER PinterestGesperrtError - von haupt() behandelt
     }
   }
 }
@@ -351,9 +390,21 @@ async function warteschlangeAbarbeiten(conn, page) {
 // sammlerZielMemesProTag NEU heruntergeladene (nicht: Werbung/Duplikat/schon
 // bekannte) Pins erreicht sind, oder sammlerMaxLaufzeitMinuten seit Start
 // vergangen sind - je nachdem, was zuerst eintritt.
+//
+// Notbremse 2a (nach dem echten HTTP-429-Vorfall vom 2026-10-06 eingefuehrt):
+// ein Durchlauf OHNE einen einzigen heruntergeladenen Pin loeste vorher
+// SOFORT den naechsten aus - 26 leere Durchlaeufe in 16 Minuten waren die
+// Ursache des Vorfalls. Jetzt: nach jedem leeren Durchlauf eine Pause
+// (sammlerLeerBackoffMinuten, eskalierend), nach sammlerLeerDurchlaufAbbruch
+// leeren Durchlaeufen IN FOLGE wird der Tageslauf sauber beendet statt
+// weiterzumachen (wahrscheinlichste Ursachen: leerer Feed, Drosselung,
+// Login-Problem - alle drei sollten NICHT zu minutenlangem Dauerfeuer fuehren).
 async function startseitenLaufMitZielUndZeitlimit({ conn, page, live }) {
   const startZeitpunkt = Date.now();
   let gesamtHeruntergeladen = 0;
+  let leerHintereinander = 0;
+  const backoffStufen = live.sammlerLeerBackoffMinuten ?? [5, 15, 60];
+  const abbruchSchwelle = live.sammlerLeerDurchlaufAbbruch ?? 3;
   while (gesamtHeruntergeladen < live.sammlerZielMemesProTag) {
     try {
       pruefeZeitlimit(startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
@@ -364,13 +415,25 @@ async function startseitenLaufMitZielUndZeitlimit({ conn, page, live }) {
         zusatzAbbruchFn: () => pruefeZeitlimit(startZeitpunkt, live.sammlerMaxLaufzeitMinuten),
       });
       gesamtHeruntergeladen += ergebnis.heruntergeladenAnzahl;
-      log(`[start] Startseiten-Lauf: ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute heruntergeladen.`);
+      if (ergebnis.heruntergeladenAnzahl === 0) {
+        leerHintereinander++;
+        if (leerHintereinander >= abbruchSchwelle) {
+          log(`[start] ${leerHintereinander} leere Durchlaeufe in Folge - Tageslauf wird beendet (moegliche Ursachen: Feed gerade leer, Drosselung, Login-Problem). Insgesamt ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute.`);
+          return;
+        }
+        const wartenMin = backoffStufen[Math.min(leerHintereinander - 1, backoffStufen.length - 1)];
+        log(`[start] Durchlauf ohne neuen Pin (${leerHintereinander}/${abbruchSchwelle} leer in Folge) - warte ${wartenMin} Minuten vor dem naechsten Versuch.`);
+        await warteUnterbrechbar(conn, wartenMin * 60000, startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
+      } else {
+        leerHintereinander = 0;
+        log(`[start] Startseiten-Lauf: ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute heruntergeladen.`);
+      }
     } catch (e) {
-      if (e instanceof LaufAbgebrochenError) {
+      if (e instanceof LaufAbgebrochenError || e instanceof TageslimitErreichtError) {
         log(`[start] Startseiten-Lauf beendet (${e.message}) - insgesamt ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute.`);
         return;
       }
-      throw e; // echter Fehler - vom Aufrufer (haupt()) behandelt
+      throw e; // echter Fehler ODER PinterestGesperrtError - vom Aufrufer (haupt()) behandelt
     }
   }
   log(`[start] Tagesziel erreicht: ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute heruntergeladen.`);
@@ -382,10 +445,6 @@ async function haupt() {
   log(`Datenbank geoeffnet: ${dbMod.DB_PFAD}`);
   dbMod.abbruchZuruecksetzen(conn); // sauberer Start - ein evtl. von einem harten Absturz noch offener Abbruch-Wunsch verfaellt
 
-  // Browser-frei (reiner fetch-Download, siehe Kommentar an der Funktion) -
-  // laeuft bewusst VOR der Trigger-Schleife, einmalig bei jedem Prozessstart.
-  await unterbrocheneDownloadsFortsetzen(conn);
-
   // Schritt 1.2: kein dauerhaft offener Browser mehr. Stattdessen alle ~30s
   // pruefen, ob einer von drei Trigger-Faellen vorliegt (Warteschlange,
   // manueller Knopf, Tagesplan) - nur DANN einen Browser oeffnen, den Lauf
@@ -393,16 +452,60 @@ async function haupt() {
   // Leerlauf (die meiste Zeit des Tages) verbraucht der Prozess so praktisch
   // keine Ressourcen.
   let fehlerHintereinander = 0;
+  let unterbrocheneDownloadsErledigt = false;
+  let sperrGemeldet = false;
   while (true) {
+    // Notbremse 2c: ALLERERSTE Pruefung in jeder Runde, vor allem anderen
+    // (auch vor unterbrocheneDownloadsFortsetzen, das ja selbst Pinterest-
+    // Bild-URLs anfragt) - eine aktive Sperre blockiert WIRKLICH jede
+    // Pinterest-Anfrage, nicht nur den Sammler-Browser.
+    const sperrStatus = dbMod.pinterestSperrStatus(conn);
+    if (sperrStatus.gesperrt) {
+      if (!sperrGemeldet) {
+        fehler(`[notbremse] Pinterest-Zugriff gesperrt bis ${sperrStatus.bis} (noch ${sperrStatus.verbleibendMinuten} Minuten) - Grund: ${sperrStatus.grund}. Keine einzige Anfrage, bis die Sperre ausgelaufen ist (siehe Web-UI).`);
+        sperrGemeldet = true;
+      }
+      await warte(30000);
+      continue;
+    }
+    if (sperrGemeldet) {
+      log('[notbremse] Sperre ausgelaufen - Sammler nimmt den Betrieb wieder auf.');
+      sperrGemeldet = false;
+    }
+
+    if (!unterbrocheneDownloadsErledigt) {
+      try {
+        await unterbrocheneDownloadsFortsetzen(conn);
+      } catch (e) {
+        if (e instanceof PinterestGesperrtError) {
+          const stunden = liveEinstellungen().sperrstundenBeiVerdacht ?? 24;
+          dbMod.pinterestSperren(conn, stunden * 60, e.message);
+          fehler(`[notbremse] Sperrverdacht beim Nachholen unterbrochener Downloads: ${e.message} - Sammler pausiert jetzt ${stunden} Stunden.`);
+          continue; // naechste Runde sieht sofort die aktive Sperre
+        }
+        throw e;
+      }
+      unterbrocheneDownloadsErledigt = true;
+    }
+
     const live = liveEinstellungen();
     const wartenderEintrag = dbMod.warteschlangeNaechsterWartenderEintrag(conn);
     const manuellAngefordert = dbMod.istManuellerStartAngefordert(conn);
-    const tagesplanFaellig = live.automatikBetrieb !== false
-      && live.quelleStartseiteAktiv !== false
-      && zeitplanErreicht(live.sammlerStartUhrzeit)
-      && !dbMod.istHeutigerSammlerLaufSchonGestartet(conn);
+    // Notbremse 2d: "max. 1 Tageslauf pro Tag (+ manuelle Starts zaehlen
+    // mit)" - ein manueller Klick darf NICHT mehr zusaetzlich zum
+    // automatischen Tagesplan-Lauf feuern (das war vorher bewusst erlaubt,
+    // wird jetzt auf Nutzer-Vorgabe hin eingeschraenkt).
+    const heuteSchonGelaufen = dbMod.istHeutigerSammlerLaufSchonGestartet(conn);
+    if (manuellAngefordert && heuteSchonGelaufen) {
+      dbMod.manuellenStartZuruecksetzen(conn);
+      log('[start] Manueller Start ignoriert - heute ist bereits ein Startseiten-Lauf gelaufen (max. 1 pro Tag, siehe Notbremse 2d).');
+    }
+    const startseiteTrigger = !heuteSchonGelaufen
+      && (manuellAngefordert || (
+        live.automatikBetrieb !== false && live.quelleStartseiteAktiv !== false && zeitplanErreicht(live.sammlerStartUhrzeit)
+      ));
 
-    if (!wartenderEintrag && !manuellAngefordert && !tagesplanFaellig) {
+    if (!wartenderEintrag && !startseiteTrigger) {
       await warte(30000); // Leerlauf - kein Browser offen
       continue;
     }
@@ -419,7 +522,7 @@ async function haupt() {
         : `Tagesplan (${live.sammlerStartUhrzeit})`;
     log(`[start] Trigger: ${grund} - oeffne Browser.`);
 
-    const { browser, page } = await browserStarten();
+    const { browser, page } = await browserStarten({ conn, einstellungen: live });
     let harterStopp = false;
     try {
       if (wartenderEintrag) {
@@ -429,15 +532,23 @@ async function haupt() {
       }
       fehlerHintereinander = 0;
     } catch (e) {
-      fehlerHintereinander++;
-      fehler(`[start] Lauf fehlgeschlagen (${fehlerHintereinander}/${einstellungen.maxFehlerHintereinander} hintereinander): ${e.message}`);
-      if (fehlerHintereinander >= einstellungen.maxFehlerHintereinander) {
-        fehler(
-          `${einstellungen.maxFehlerHintereinander} Lauf-Fehlschlaege hintereinander - stoppe bewusst, statt sinnlos weiterzuhaemmern. ` +
-          `Wahrscheinlichste Ursache: Cookies abgelaufen (siehe Meldung oben) oder Pinterest hat sein Seitenformat geaendert. ` +
-          `Nach Behebung: pm2 restart pinscout (zeigt sich bis dahin in der Web-UI als "errored").`
-        );
-        harterStopp = true;
+      if (e instanceof PinterestGesperrtError) {
+        const stunden = live.sperrstundenBeiVerdacht ?? 24;
+        dbMod.pinterestSperren(conn, stunden * 60, e.message);
+        fehler(`[notbremse] Sperrverdacht erkannt: ${e.message} - Sammler pausiert jetzt ${stunden} Stunden, kein automatischer Versuch vor Ablauf.`);
+        // Kein fehlerHintereinander-Zaehler/Hard-Stop hier - das ist keine
+        // gewoehnliche Fehlerserie, die Sperre selbst ist die Reaktion.
+      } else {
+        fehlerHintereinander++;
+        fehler(`[start] Lauf fehlgeschlagen (${fehlerHintereinander}/${einstellungen.maxFehlerHintereinander} hintereinander): ${e.message}`);
+        if (fehlerHintereinander >= einstellungen.maxFehlerHintereinander) {
+          fehler(
+            `${einstellungen.maxFehlerHintereinander} Lauf-Fehlschlaege hintereinander - stoppe bewusst, statt sinnlos weiterzuhaemmern. ` +
+            `Wahrscheinlichste Ursache: Cookies abgelaufen (siehe Meldung oben) oder Pinterest hat sein Seitenformat geaendert. ` +
+            `Nach Behebung: pm2 restart pinscout (zeigt sich bis dahin in der Web-UI als "errored").`
+          );
+          harterStopp = true;
+        }
       }
     } finally {
       await browser.close();

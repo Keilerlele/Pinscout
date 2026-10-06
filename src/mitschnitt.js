@@ -8,6 +8,8 @@
 // eine bestimmte Resource-Struktur vorauszusetzen. Kommt bei einer Quelle
 // nichts heraus, taucht das als Warnung in "pm2 logs" auf (siehe quellen.js).
 
+const { geheZuUndPruefen, scrollSchrittZaehlen } = require('./browser');
+
 function zufaelligeWartezeit(minMs, maxMs) {
   return minMs + Math.random() * (maxMs - minMs);
 }
@@ -94,7 +96,7 @@ function pinNormalisieren(rohPin, quelle, suchbegriff, spracheBegriff, laufId) {
 // hat - das unterbricht die Schleife SOFORT (naechster Scroll-Schritt kommt
 // nie), statt bis zum Ziel/Timeout weiterzulaufen. Bereits gespeicherte Pins
 // bleiben unangetastet (speichernFn hat sie schon in die DB geschrieben).
-async function seiteMitschneiden({ page, url, quelle, suchbegriff, spracheBegriff, laufId, ziel, einstellungen, speichernFn, log, pruefeAbbruchFn }) {
+async function seiteMitschneiden({ page, url, quelle, suchbegriff, spracheBegriff, laufId, ziel, einstellungen, speichernFn, log, pruefeAbbruchFn, conn }) {
   const gesehenePinIds = new Set();
   let neuGespeichert = 0;
 
@@ -122,12 +124,16 @@ async function seiteMitschneiden({ page, url, quelle, suchbegriff, spracheBegrif
 
   page.on('response', antwortHandler);
   try {
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    // Notbremse (2b-2d, siehe browser.js): zentrale Stelle fuer Sperr-/
+    // Tageslimit-Pruefung + Mindestabstand + Drosselungs-Erkennung nach dem
+    // Laden - ersetzt den vorherigen rohen page.goto() hier.
+    await geheZuUndPruefen(page, url, { conn, einstellungen, timeout: 30000 });
 
     let versucheOhneNeue = 0;
     let letzterStand = 0;
     while (neuGespeichert < ziel && versucheOhneNeue < einstellungen.maxScrollVersucheOhneNeuePins) {
       pruefeAbbruchFn?.();
+      scrollSchrittZaehlen(conn, einstellungen);
       await page.mouse.wheel(0, 1800 + Math.random() * 800);
       const pause = zufaelligeWartezeit(einstellungen.scrollPauseMinMs, einstellungen.scrollPauseMaxMs);
       await warte(pause);

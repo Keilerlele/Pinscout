@@ -28,7 +28,7 @@
 
 const db = require('./db');
 const { warte, zufaelligeWartezeit } = require('./mitschnitt');
-const { laufzeitInfo } = require('./browser');
+const { laufzeitInfo, geheZuUndPruefen, PinterestGesperrtError, TageslimitErreichtError } = require('./browser');
 const { pinDetailUrl } = require('./quellen');
 
 // x-app-version taucht (echt getestet) NUR bei Anfragen auf, die von einer
@@ -36,15 +36,21 @@ const { pinDetailUrl } = require('./quellen');
 // nicht. Einmaliger Bootstrap: kurz eine echte Pin-Seite oeffnen, warten bis
 // der Header auftaucht, danach fuer den Rest des Programmlaufs gecacht
 // (siehe browser.js: laufzeitInfo.appVersion).
-async function appVersionSicherstellen(page, pinId, log) {
+async function appVersionSicherstellen(page, pinId, log, conn, einstellungen) {
   if (laufzeitInfo.appVersion) return true;
   log(`[herzen] x-app-version noch unbekannt - oeffne Pin ${pinId} einmalig, um sie mitzulesen`);
   try {
-    await page.goto(pinDetailUrl(pinId), { waitUntil: 'domcontentloaded', timeout: 15000 });
+    // Notbremse (siehe browser.js): zentrale Sperr-/Tageslimit-Pruefung +
+    // Mindestabstand + Drosselungs-Erkennung statt rohem page.goto().
+    await geheZuUndPruefen(page, pinDetailUrl(pinId), { conn, einstellungen, timeout: 15000 });
     for (let i = 0; i < 10 && !laufzeitInfo.appVersion; i++) {
       await warte(500);
     }
   } catch (e) {
+    // Notbremse: ein Sperrverdacht/Tageslimit ist KEIN gewoehnlicher
+    // Bootstrap-Fehlschlag - muss bis index.js durchgeworfen werden, sonst
+    // wuerde er hier stillschweigend verschluckt und die Notbremse griffe nie.
+    if (e instanceof PinterestGesperrtError || e instanceof TageslimitErreichtError) throw e;
     log(`[herzen] Bootstrap-Aufruf fuer x-app-version fehlgeschlagen: ${e.message}`);
   }
   if (!laufzeitInfo.appVersion) {
@@ -84,8 +90,8 @@ function punkteBerechnen(herzen, spracheBegriff, bewertungConfig) {
 // ist ein Build-Hash, der sich bei jedem Pinterest-Deploy aendert - wird
 // deshalb nicht fest eingetragen, sondern laufend aus echten Anfragen der
 // Seite selbst mitgelesen (siehe browser.js: laufzeitInfo.appVersion).
-async function herzenAbfragen(page, pinId, log) {
-  const bereit = await appVersionSicherstellen(page, pinId, log);
+async function herzenAbfragen(page, pinId, log, conn, einstellungen) {
+  const bereit = await appVersionSicherstellen(page, pinId, log, conn, einstellungen);
   if (!bereit) return null;
 
   const data = JSON.stringify({ options: { id: pinId, field_set_key: 'auth_web_main_pin' }, context: {} });
@@ -109,11 +115,18 @@ async function herzenAbfragen(page, pinId, log) {
       return { reactionCounts: json?.resource_response?.data?.reaction_counts ?? null };
     }, { u: url, pinUrl: `/pin/${pinId}/`, appVersion: laufzeitInfo.appVersion });
     if (ergebnis.fehler) {
+      // Notbremse: "HTTP 429" aus dieser Fetch-Antwort ist genauso ernst wie
+      // ein 429 bei einem echten page.goto() - NICHT stillschweigend als
+      // zu_wenig_herzen werten, sondern die Sperre ausloesen.
+      if (ergebnis.fehler.includes('429')) {
+        throw new PinterestGesperrtError(`HTTP 429 bei der Herzen-Einzelabfrage fuer Pin ${pinId} - Pinterest drosselt/sperrt gerade.`);
+      }
       log(`[herzen] Pin ${pinId}: ${ergebnis.fehler} - werte als zu_wenig_herzen`);
       return null;
     }
     return ergebnis.reactionCounts;
   } catch (e) {
+    if (e instanceof PinterestGesperrtError || e instanceof TageslimitErreichtError) throw e;
     log(`[herzen] Pin ${pinId}: Abfrage fehlgeschlagen (${e.message}) - werte als zu_wenig_herzen`);
     return null;
   }
@@ -139,7 +152,7 @@ async function herzenSicherstellen(page, conn, kandidaten, einstellungen, log, p
     pruefeAbbruchFn?.(); // Punkt 3: diese Schleife kann pro Pin mehrere Sekunden dauern (Einzelabfrage-Drosselung)
     let herzen = pin.herzen;
     if (herzen == null) {
-      const reactionCounts = await herzenAbfragen(page, pin.pin_id, log);
+      const reactionCounts = await herzenAbfragen(page, pin.pin_id, log, conn, einstellungen);
       // Drosselung gilt nur fuer tatsaechlich gestellte Einzelabfragen - Pins
       // mit Herz-Zahl direkt aus der Quelle brauchen keine Wartezeit.
       const wartezeit = zufaelligeWartezeit(

@@ -9,7 +9,7 @@ const path = require('path');
 const { execSync } = require('child_process');
 const express = require('express');
 const dbMod = require('./src/db');
-const { browserStarten } = require('./src/browser');
+const { browserStarten, PinterestGesperrtError } = require('./src/browser');
 const { merken, entfernen } = require('./src/board');
 const { pinDetailUrl, begriffEntpacken } = require('./src/quellen');
 const { log, fehler } = require('./src/logger');
@@ -100,6 +100,12 @@ app.get('/api/kopf', (req, res) => {
     sammlerStartUhrzeit: einstAktuell.sammlerStartUhrzeit,
     sammlerZielMemesProTag: einstAktuell.sammlerZielMemesProTag,
     heutigerLaufSchonGestartet: dbMod.istHeutigerSammlerLaufSchonGestartet(conn),
+    // Notbremse (2c/2d): Sperrstatus + heutiger Seitenaufruf-Stand, damit ein
+    // aktiver Sperrverdacht/ein erreichtes Tageslimit in der Oberflaeche
+    // sofort sichtbar ist, nicht nur in "pm2 logs".
+    pinterestSperre: dbMod.pinterestSperrStatus(conn),
+    seitenaufrufeHeute: dbMod.seitenaufrufeHeute(conn),
+    sammlerMaxSeitenaufrufeProTag: einstAktuell.sammlerMaxSeitenaufrufeProTag,
     statistiken: dbMod.kopfstatistiken(conn),
     themenZaehler: dbMod.themenZaehler(conn),
   });
@@ -288,8 +294,18 @@ app.post('/api/lauf/abbrechen', (req, res) => {
 // (sonst wuerde der Knopf scheinbar nichts tun, obwohl er etwas fuer SPAETER
 // vormerkt - lieber eine klare Fehlermeldung).
 app.post('/api/sammler/jetzt-starten', (req, res) => {
+  const sperrStatus = dbMod.pinterestSperrStatus(conn);
+  if (sperrStatus.gesperrt) {
+    return res.status(409).json({ ok: false, fehler: `Pinterest-Zugriff gesperrt bis ${sperrStatus.bis} (${sperrStatus.grund}).` });
+  }
   if (dbMod.laufAktuell(conn)) {
     return res.status(409).json({ ok: false, fehler: 'Es laeuft bereits ein Durchlauf.' });
+  }
+  // Notbremse 2d: "max. 1 Tageslauf pro Tag (+ manuelle Starts zaehlen mit)" -
+  // der Knopf darf keinen zweiten Lauf ausloesen, wenn heute (Automatik ODER
+  // manuell) schon einer gelaufen ist.
+  if (dbMod.istHeutigerSammlerLaufSchonGestartet(conn)) {
+    return res.status(409).json({ ok: false, fehler: 'Heute ist bereits ein Startseiten-Lauf gelaufen (Automatik oder manuell) - maximal 1 pro Tag.' });
   }
   dbMod.manuellenStartAnfordern(conn);
   res.json({ ok: true });
@@ -401,15 +417,28 @@ app.post('/api/meme/:id/schon-verwendet', (req, res) => {
 app.post('/api/meme/:id/stern', async (req, res) => {
   const pinId = req.params.id;
   const wert = !!req.body.wert;
+  const sperrStatus = dbMod.pinterestSperrStatus(conn);
+  if (sperrStatus.gesperrt) {
+    return res.status(409).json({ ok: false, fehler: `Pinterest-Zugriff gesperrt bis ${sperrStatus.bis} (${sperrStatus.grund}).` });
+  }
   let browser;
   try {
-    const geoeffnet = await browserStarten();
+    // Notbremse (2e): derselbe lock-/tageslimit-/drosselungs-bewusste
+    // browserStarten() wie im Sammler (index.js) - der Board-Browser hier
+    // ist eine zweite, unabhaengige Stelle, die Pinterest anfragt.
+    const geoeffnet = await browserStarten({ conn, einstellungen: einstellungenLesen() });
     browser = geoeffnet.browser;
     if (wert) await merken(geoeffnet.page, pinId, einstellungen);
     else await entfernen(geoeffnet.page, pinId, einstellungen);
     dbMod.memeSternSetzen(conn, pinId, wert);
     res.json({ ok: true });
   } catch (e) {
+    if (e instanceof PinterestGesperrtError) {
+      const stunden = einstellungenLesen().sperrstundenBeiVerdacht ?? 24;
+      dbMod.pinterestSperren(conn, stunden * 60, e.message);
+      fehler(`[notbremse] Sperrverdacht beim Stern-Klick (Pin ${pinId}): ${e.message} - Pinterest-Zugriff pausiert jetzt ${stunden} Stunden.`);
+      return res.status(409).json({ ok: false, fehler: `Drosselung/Sperre erkannt - Pinterest-Zugriff pausiert jetzt ${stunden} Stunden: ${e.message}` });
+    }
     fehler(`Stern fuer Pin ${pinId} fehlgeschlagen: ${e.message}`);
     res.status(500).json({ ok: false, fehler: e.message });
   } finally {

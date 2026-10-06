@@ -163,6 +163,17 @@ function migrationenAnwenden(db) {
   if (!vorhandeneSteuerungSpalten.includes('manueller_start_angefordert')) {
     db.exec(`ALTER TABLE laufsteuerung ADD COLUMN manueller_start_angefordert INTEGER DEFAULT 0`);
   }
+  // Notbremse (nach dem echten HTTP-429-Vorfall vom 2026-10-06 eingefuehrt,
+  // siehe CLAUDE.md): gesperrt_bis/sperr_grund sind die 24h-Pause nach einem
+  // Drosselungs-/Sperrverdacht (siehe browser.js: PinterestGesperrtError),
+  // seitenaufrufe_heute/seitenaufrufe_tag der harte Tageszaehler fuer
+  // Seitenaufrufe+Scrolls (siehe browser.js: seitenaufrufZaehlen).
+  if (!vorhandeneSteuerungSpalten.includes('gesperrt_bis')) {
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN gesperrt_bis TEXT`);
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN sperr_grund TEXT`);
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN seitenaufrufe_heute INTEGER DEFAULT 0`);
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN seitenaufrufe_tag TEXT`);
+  }
   altbestandMarkieren(db);
   zombiesAufOhneBildSetzen(db);
 }
@@ -466,6 +477,55 @@ function istHeutigerSammlerLaufSchonGestartet(db) {
     `SELECT 1 FROM laeufe WHERE quelle = 'startseite' AND gestartet_am >= ? LIMIT 1`
   ).get(mitternachtHeute.toISOString());
   return !!row;
+}
+
+// Notbremse (eingefuehrt nach dem echten HTTP-429-Vorfall vom 2026-10-06,
+// siehe CLAUDE.md "Feste Regeln"): sperrt JEDEN Pinterest-Zugriff (Sammler-
+// Browser UND Bild-Downloads, siehe index.js: haupt()) fuer die angegebene
+// Dauer. Prozessuebergreifend + ueberlebt einen Neustart, weil sie in der DB
+// steht statt im Prozessspeicher - ein pm2-Neustart darf eine aktive Sperre
+// NIE umgehen.
+function pinterestSperren(db, minuten, grund) {
+  const bis = new Date(Date.now() + minuten * 60000).toISOString();
+  db.prepare(`UPDATE laufsteuerung SET gesperrt_bis = ?, sperr_grund = ? WHERE id = 1`).run(bis, grund ?? null);
+}
+
+function pinterestEntsperren(db) {
+  db.prepare(`UPDATE laufsteuerung SET gesperrt_bis = NULL, sperr_grund = NULL WHERE id = 1`).run();
+}
+
+function pinterestSperrStatus(db) {
+  const row = db.prepare(`SELECT gesperrt_bis, sperr_grund FROM laufsteuerung WHERE id = 1`).get();
+  if (!row || !row.gesperrt_bis) return { gesperrt: false, bis: null, grund: null, verbleibendMinuten: 0 };
+  const verbleibendMs = new Date(row.gesperrt_bis).getTime() - Date.now();
+  if (verbleibendMs <= 0) return { gesperrt: false, bis: row.gesperrt_bis, grund: row.sperr_grund, verbleibendMinuten: 0 };
+  return { gesperrt: true, bis: row.gesperrt_bis, grund: row.sperr_grund, verbleibendMinuten: Math.ceil(verbleibendMs / 60000) };
+}
+
+// Hartes Tageslimit (Schritt "Notbremse" 2d): zaehlt jeden Seitenaufruf UND
+// jeden Scroll-Schritt zusammen (siehe browser.js: seitenaufrufZaehlen) -
+// bewusst EIN gemeinsamer Zaehler statt zwei getrennter, weil beides
+// gleichermassen Anfragen an Pinterest ausloest. Der Tag wird am lokalen
+// Kalendertag festgemacht (seitenaufrufe_tag = 'YYYY-MM-DD'), nicht an einer
+// laufenden 24h-Frist - ein neuer Kalendertag setzt automatisch auf 0 zurueck.
+function heutigerKalendertag() {
+  const jetzt = new Date();
+  return `${jetzt.getFullYear()}-${String(jetzt.getMonth() + 1).padStart(2, '0')}-${String(jetzt.getDate()).padStart(2, '0')}`;
+}
+
+function seitenaufrufZaehlen(db) {
+  const heute = heutigerKalendertag();
+  const row = db.prepare(`SELECT seitenaufrufe_heute, seitenaufrufe_tag FROM laufsteuerung WHERE id = 1`).get();
+  const aktuellerStand = row && row.seitenaufrufe_tag === heute ? row.seitenaufrufe_heute : 0;
+  const neuerStand = aktuellerStand + 1;
+  db.prepare(`UPDATE laufsteuerung SET seitenaufrufe_heute = ?, seitenaufrufe_tag = ? WHERE id = 1`).run(neuerStand, heute);
+  return neuerStand;
+}
+
+function seitenaufrufeHeute(db) {
+  const heute = heutigerKalendertag();
+  const row = db.prepare(`SELECT seitenaufrufe_heute, seitenaufrufe_tag FROM laufsteuerung WHERE id = 1`).get();
+  return row && row.seitenaufrufe_tag === heute ? row.seitenaufrufe_heute : 0;
 }
 
 // Live-Fundzahl fuer den gerade laufenden Warteschlangen-Eintrag (TEIL 5b) -
@@ -811,4 +871,9 @@ module.exports = {
   istManuellerStartAngefordert,
   istHeutigerSammlerLaufSchonGestartet,
   spracheImBildKorrigieren,
+  pinterestSperren,
+  pinterestEntsperren,
+  pinterestSperrStatus,
+  seitenaufrufZaehlen,
+  seitenaufrufeHeute,
 };

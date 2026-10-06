@@ -91,9 +91,44 @@ Eine `pins`-Tabelle, ein Pin durchlaeuft Status-Werte wie `gesammelt` ->
    memetool CLAUDE.md, gilt hier genauso.
 4. Browser-Tests (Playwright) wie in memetool CLAUDE.md: sparsam mit
    Speicher, ein Context pro Testlauf, `finally` schliesst immer.
+5. **Notbremse gegen Pinterest-Drosselung/-Sperre** (eingefuehrt nach einem
+   echten HTTP-429-Vorfall am 2026-10-06, siehe "Offene Punkte"): JEDER
+   `page.goto()` im ganzen Projekt laeuft ausschliesslich ueber
+   `browser.js: geheZuUndPruefen()` - direkte `page.goto()`-Aufrufe anderswo
+   sind ein Bug, der die Notbremse umgeht. Diese Funktion prueft VOR jedem
+   Aufruf eine evtl. aktive Sperre (`db.pinterestSperrStatus`) und das harte
+   Tageslimit (`db.seitenaufrufZaehlen`, `einstellungen.
+   sammlerMaxSeitenaufrufeProTag`), haelt `einstellungen.
+   mindestabstandSeitenaufrufMs` zwischen zwei Aufrufen ein, und prueft
+   DANACH auf HTTP 429 oder eine praktisch leere Seite (`PinterestGesperrtError`,
+   beides loest in `index.js`/`web.js` eine `db.pinterestSperren()`-Pause von
+   `einstellungen.sperrstundenBeiVerdacht` (Default 24) Stunden aus - zeigt
+   sich prominent in der Web-UI, NIE automatisch vor Ablauf erneut versucht).
+   Der Sammler (`index.js: startseitenLaufMitZielUndZeitlimit`) pausiert
+   zusaetzlich nach jedem Durchlauf OHNE neuen Pin (`einstellungen.
+   sammlerLeerBackoffMinuten`, eskalierend) und beendet den Tageslauf nach
+   `einstellungen.sammlerLeerDurchlaufAbbruch` leeren Durchlaeufen IN FOLGE,
+   statt endlos weiterzumachen. Max. 1 Startseiten-Lauf pro Kalendertag
+   (Automatik UND manueller Knopf zaehlen zusammen, siehe `db.
+   istHeutigerSammlerLaufSchonGestartet`). **Testen ausschliesslich mit
+   Mocks/simulierten Antworten (siehe Git-Historie fuer das Testskript),
+   NIE gegen die echte Pinterest-Seite.**
 
 ## Offene Punkte
 
 - `webPasswort` steht im Klartext in `config/einstellungen.json`, nicht in
   `.env` (inkonsistent zur sonstigen `.env`-Konvention in diesem/im
   memetool-Projekt).
+- **2026-10-06, HTTP-429-Vorfall:** ein Bug im frisch gebauten Tagesplan-Loop
+  (Schritt 1.2) loeste bei 0 gefundenen Pins SOFORT den naechsten Durchlauf
+  aus - 26 Seitenaufrufe in 16 Minuten, Pinterest antwortete danach mit HTTP
+  429 (leere Seite). Nutzer-Einschaetzung: Pinterest funktioniert von zu
+  Hause mit demselben Konto normal weiter, wahrscheinlich nur die Server-IP
+  gedrosselt, nicht das Konto gesperrt - trotzdem vorsorglich eine 24h-Pause
+  gesetzt (siehe Feste Regeln #5), da auch der WOCHENLANGE alte Absturz-
+  Kreislauf (vor Schritt 1.1, ca. 1x/Sekunde) als Hauptursache infrage kommt.
+  `pinscout`/`pinscout-vision` bleiben gestoppt, bis der Nutzer das OK fuer
+  einen neuen echten Testlauf gibt. Elf Pins stecken ausserdem seit laengerem
+  auf `status='wird_geladen'` fest (HEIF/AVIF-Format, `sharp-phash` kann sie
+  nicht dekodieren: "No decoding plugin installed for this compression
+  format") - noch nicht behoben, ausserhalb des Notbremse-Auftrags.

@@ -1,9 +1,18 @@
-// browser.js - startet Playwright/Chromium, setzt die umgerechneten Cookies
-// und stellt sicher, dass wir wirklich angemeldet sind (bzw. es bleiben).
+// browser.js - startet Playwright/Chromium, setzt die umgerechneten Cookies,
+// stellt sicher, dass wir wirklich angemeldet sind (bzw. es bleiben), UND
+// (seit der Notbremse vom 2026-10-06, siehe CLAUDE.md) schuetzt JEDEN
+// Seitenaufruf gegen Drosselung/Sperre: echter Vorfall war ein HTTP 429 von
+// Pinterest, ausgeloest durch einen Bug im Tagesplan-Loop (index.js), der
+// bei 0 gefundenen Pins ohne jede Pause sofort den naechsten Durchlauf
+// gestartet hat - 26 Seitenaufrufe in 16 Minuten. geheZuUndPruefen() ist
+// seither die EINZIGE Stelle im ganzen Projekt, die page.goto() aufruft
+// (mitschnitt.js/pipeline.js/hier wurden alle umgestellt) - so wirkt die
+// Notbremse garantiert ueberall, nicht nur an einzelnen Stellen.
 
 const path = require('path');
 const { chromium } = require('playwright');
 const { cookiesLadenUndUmrechnen } = require('./cookies');
+const dbMod = require('./db');
 
 const COOKIES_PFAD = path.join(__dirname, '..', 'cookies.json');
 
@@ -23,6 +32,18 @@ function appVersionMitlesen(page) {
   });
 }
 
+// Notbremse (2b): eigene Fehlerklasse fuer "Pinterest drosselt/sperrt
+// gerade" (HTTP 429 ODER eine praktisch leere/kaputte Seite trotz HTTP 200 -
+// echt beobachtet am 2026-10-06: 429 lieferte 39 Byte HTML, komplett leere
+// Seite). index.js faengt GENAU diese Klasse gesondert ab und setzt die
+// 24h-Sperre (dbMod.pinterestSperren) - andere Fehler loesen das NICHT aus.
+class PinterestGesperrtError extends Error {}
+
+// Notbremse (2d): eigene Fehlerklasse fuers harte Tageslimit. Kein
+// Sperrverdacht (die Grenze selbst ist unverdaechtig), deshalb KEINE
+// 24h-Sperre - der Lauf endet nur sauber fuer heute, wie ein Zeitlimit.
+class TageslimitErreichtError extends Error {}
+
 // Wird auf die Anmeldeseite umgeleitet, statt eine normale Pinterest-Seite
 // zu sehen? Playwright dedupt diese Pruefung auf einen Blick, ohne auf
 // einen bestimmten Text zu warten: die Login-Seite hat immer ein
@@ -39,7 +60,85 @@ async function pruefeAngemeldet(page) {
   }
 }
 
-async function browserStarten() {
+// Notbremse (2b): nach jedem Seitenaufruf pruefen, ob die Antwort nach
+// Drosselung/Sperre aussieht - HTTP-Status ODER (falls 200, aber die Seite
+// trotzdem leer ist) praktisch leerer sichtbarer Text. Kurze Wartezeit vor
+// der Textmessung, damit eine normal ladende Seite (React braucht nach
+// domcontentloaded noch etwas Zeit) nicht faelschlich als "leer" gilt.
+async function seiteNachLadenPruefen(page, response, url) {
+  const status = response ? response.status() : null;
+  if (status === 429) {
+    throw new PinterestGesperrtError(`HTTP 429 (Too Many Requests) bei ${url} - Pinterest drosselt/sperrt gerade.`);
+  }
+  if (status != null && status >= 500) {
+    throw new Error(`Pinterest antwortet mit Server-Fehler HTTP ${status} bei ${url}.`);
+  }
+  await pruefeAngemeldet(page);
+  await page.waitForTimeout(1500);
+  const textLaenge = await page.evaluate(() => (document.body ? document.body.innerText.length : 0)).catch(() => 0);
+  if (textLaenge < 20) {
+    throw new PinterestGesperrtError(`Seite bei ${url} praktisch leer (${textLaenge} Zeichen sichtbarer Text) - Verdacht auf Drosselung/Sperre.`);
+  }
+}
+
+// Notbremse (2d): Mindestabstand zwischen zwei Seitenaufrufen, UNABHAENGIG
+// davon, wie schnell der Aufrufer nacheinander ruft - modulweiter Zeitstempel
+// statt pro-Aufrufer-Timer, weil genau das Fehlen eines SOLCHEN globalen
+// Abstands am 2026-10-06 zum Vorfall fuehrte (ein leerer Durchlauf loeste
+// SOFORT den naechsten page.goto aus, kein Aufrufer haette das selbst
+// verhindert). Default lose genug fuer normales Scrollen (seiteMitschneiden
+// braucht nur EINEN goto pro Durchlauf), konfigurierbar fuer bewusste
+// Verschaerfung nach dem naechsten echten Testlauf.
+let letzterSeitenaufrufMs = 0;
+const MINDESTABSTAND_MS_DEFAULT = 8000;
+
+// Zentrale Stelle fuer JEDEN page.goto() im ganzen Projekt (Notbremse 2b-2d):
+// prueft VOR dem Aufruf eine evtl. aktive Sperre + das Tageslimit, haelt den
+// Mindestabstand ein, navigiert, und prueft DANACH auf Drosselung/Sperre.
+// conn/einstellungen sind optional (Diagnose-/Testaufrufe ohne DB koennen
+// sie weglassen - dann greifen nur Mindestabstand+Nachher-Pruefung, keine
+// Sperre/kein Tageslimit, da beide in der DB stehen).
+async function geheZuUndPruefen(page, url, { conn, einstellungen, timeout } = {}) {
+  if (conn) {
+    const sperrStatus = dbMod.pinterestSperrStatus(conn);
+    if (sperrStatus.gesperrt) {
+      throw new PinterestGesperrtError(`Pinterest-Zugriff gesperrt bis ${sperrStatus.bis} (${sperrStatus.grund}).`);
+    }
+  }
+
+  const mindestabstandMs = einstellungen?.mindestabstandSeitenaufrufMs ?? MINDESTABSTAND_MS_DEFAULT;
+  const vergangenMs = Date.now() - letzterSeitenaufrufMs;
+  if (vergangenMs < mindestabstandMs) {
+    await new Promise((resolve) => setTimeout(resolve, mindestabstandMs - vergangenMs));
+  }
+  letzterSeitenaufrufMs = Date.now();
+
+  if (conn) {
+    const maxProTag = einstellungen?.sammlerMaxSeitenaufrufeProTag ?? 300;
+    const heutigerStand = dbMod.seitenaufrufZaehlen(conn);
+    if (heutigerStand > maxProTag) {
+      throw new TageslimitErreichtError(`Hartes Tageslimit fuer Seitenaufrufe erreicht (${heutigerStand}/${maxProTag}).`);
+    }
+  }
+
+  const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: timeout ?? 30000 });
+  await seiteNachLadenPruefen(page, response, url);
+  return response;
+}
+
+// Notbremse (2d): auch Scroll-Schritte (page.mouse.wheel in mitschnitt.js)
+// zaehlen gegen dasselbe Tageslimit wie Seitenaufrufe - beide loesen
+// gleichermassen Pinterest-Anfragen aus (ein Scroll laedt per XHR nach).
+function scrollSchrittZaehlen(conn, einstellungen) {
+  if (!conn) return;
+  const maxProTag = einstellungen?.sammlerMaxSeitenaufrufeProTag ?? 300;
+  const heutigerStand = dbMod.seitenaufrufZaehlen(conn);
+  if (heutigerStand > maxProTag) {
+    throw new TageslimitErreichtError(`Hartes Tageslimit fuer Seitenaufrufe/Scrolls erreicht (${heutigerStand}/${maxProTag}).`);
+  }
+}
+
+async function browserStarten({ conn, einstellungen } = {}) {
   const cookies = cookiesLadenUndUmrechnen(COOKIES_PFAD);
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({
@@ -56,11 +155,19 @@ async function browserStarten() {
   // unsichtbar (document.cookie leer), obwohl die httpOnly-Session-Cookies
   // (Domain .pinterest.com) dort trotzdem den Login durchgehen liessen. Ein
   // echter Testlauf hat genau das gezeigt.
-  await page.goto('https://de.pinterest.com/', { waitUntil: 'domcontentloaded' });
-  await pruefeAngemeldet(page);
+  await geheZuUndPruefen(page, 'https://de.pinterest.com/', { conn, einstellungen });
   console.log('[browser] Anmeldung per Cookies erfolgreich, Pinterest-Startseite geladen.');
 
   return { browser, context, page };
 }
 
-module.exports = { browserStarten, pruefeAngemeldet, COOKIES_PFAD, laufzeitInfo };
+module.exports = {
+  browserStarten,
+  pruefeAngemeldet,
+  geheZuUndPruefen,
+  scrollSchrittZaehlen,
+  PinterestGesperrtError,
+  TageslimitErreichtError,
+  COOKIES_PFAD,
+  laufzeitInfo,
+};
