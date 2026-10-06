@@ -73,6 +73,12 @@ function pinNormalisieren(rohPin, quelle, suchbegriff, spracheBegriff, laufId) {
     // Objekt selbst (nur bei echten Videos vorhanden) ist das verlaessliche
     // Signal - siehe Auftrag TEIL 1.
     ist_video: rohPin.videos ? 1 : 0,
+    // Schritt 1.3: Werbung/Promoted hart raus. rohPin.is_promoted ist das
+    // direkte, von Pinterest selbst gesetzte Feld (echte Mitschnitte in
+    // debug_rohpin_beispiel.json/debug_videopin.json gegengeprueft - beide
+    // Beispiele dort sind is_promoted:false, aber das Feld ist eindeutig
+    // benannt und wird von Pinterest fuer alle Anzeigen-Pins gesetzt).
+    ist_promoted: rohPin.is_promoted ? 1 : 0,
   };
 }
 

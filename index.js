@@ -1,11 +1,19 @@
 // index.js - PinScout Hauptschleife (Schritt 1: Sammler).
 //
-// Endlosschleife durch alle Quellen (Suchbegriffe aus config/begriffe.json,
-// dann Startseite, dann von vorn). "Aehnliche Pins" ist keine eigene
-// Rotations-Quelle, sondern wird direkt ausgeloest, sobald ein Pin beim
-// Vorfilter (siehe pipeline.js) zu den obersten aehnlichePinsAnteil-Prozent
-// seines Laufs gehoert (ersetzt die fruehere Schwelle "ab 7 Punkten" - Punkte
-// gibt es in diesem Schritt nicht mehr, siehe pipeline.js).
+// Seit Umbau Schritt 1.2 KEIN Endlosbetrieb mehr: der Prozess bleibt meiste
+// Zeit im Leerlauf (alle ~30s eine Pruefung, kein Browser offen) und wird
+// nur durch einen von drei Triggern aktiv: (1) ein wartender Warteschlangen-
+// Eintrag (manuelle Einzelsuche ueber die Oberflaeche), (2) der manuelle
+// "Jetzt sammeln"-Knopf, (3) die taeglich konfigurierte Startzeit
+// (sammlerStartUhrzeit) - dann NUR Startseite, kein begriffe.json-Suchlauf
+// mehr automatisch. Nach jedem Trigger wird der Browser wieder KOMPLETT
+// geschlossen. Die alte Endlos-Rotation (quellenRotation in quellen.js)
+// bleibt als Code stehen (fuer eine evtl. spaetere Reaktivierung), wird aber
+// hier nicht mehr aufgerufen. "Aehnliche Pins" ist weiterhin keine eigene
+// Rotations-Quelle, sondern wird (sofern quelleAehnlichePinsAktiv - per
+// Schritt 1.3 standardmaessig deaktiviert) direkt ausgeloest, sobald ein Pin
+// beim Vorfilter zu den obersten aehnlichePinsAnteil-Prozent seines Laufs
+// gehoert.
 //
 // Beenden nur ueber "pm2 stop pinscout".
 
@@ -14,7 +22,7 @@ const path = require('path');
 const dbMod = require('./src/db');
 const { browserStarten, pruefeAngemeldet } = require('./src/browser');
 const { seiteMitschneiden, warte } = require('./src/mitschnitt');
-const { quellenRotation, suchUrl, STARTSEITE_URL, pinDetailUrl, themaFuerBegriff } = require('./src/quellen');
+const { suchUrl, STARTSEITE_URL, pinDetailUrl, themaFuerBegriff } = require('./src/quellen');
 const { herzenSicherstellen, vorfilterAnwenden } = require('./src/pipeline');
 const { bildHerunterladenUndHashen, findeDuplikat } = require('./src/bild');
 const { rohSpeichern } = require('./src/ablage');
@@ -41,8 +49,36 @@ function liveEinstellungen() {
 // um die Schleifen SOFORT zu verlassen statt bis zum naechsten natuerlichen
 // Ende weiterzulaufen.
 class LaufAbgebrochenError extends Error {}
+// Eigene Unterklasse (Schritt 1.2): ein Zeitlimit-Stopp ist ein natuerliches,
+// erwartetes Ende des taeglichen Laufs (kein Nutzer-Klick) - einenDurchlauf
+// Ausfuehren() darf ihn deshalb NICHT wie den Nutzer-Abbruch behandeln und
+// dabei den (ohnehin nie gesetzten) Abbruch-Wunsch in der DB zuruecksetzen.
+class ZeitlimitErreichtError extends LaufAbgebrochenError {}
+
 function pruefeAbbruch(conn) {
   if (dbMod.istAbbruchAngefordert(conn)) throw new LaufAbgebrochenError('Lauf abgebrochen');
+}
+
+// Schritt 1.2: Zeitlimit fuer den taeglichen Startseiten-Lauf - wirft sobald
+// maxMinuten seit startZeitpunkt vergangen sind. Wird sowohl vor als auch
+// WAEHREND eines Teil-Durchlaufs geprueft (siehe zusatzAbbruchFn unten), damit
+// ein einzelner langer Scroll-/Download-Batch das Limit nicht ueberschreitet.
+function pruefeZeitlimit(startZeitpunkt, maxMinuten) {
+  const vergangeneMinuten = (Date.now() - startZeitpunkt) / 60000;
+  if (vergangeneMinuten >= maxMinuten) {
+    throw new ZeitlimitErreichtError(`Zeitlimit erreicht (${maxMinuten} Minuten)`);
+  }
+}
+
+// Schritt 1.2: ist die taeglich konfigurierte Startuhrzeit (HH:MM,
+// lokale Serverzeit) bereits erreicht? ">=" statt "===", damit ein kurz
+// verpasster Moment (Prozess war z.B. gerade in einem anderen Lauf
+// beschaeftigt) nicht bis zum naechsten Tag wartet.
+function zeitplanErreicht(startUhrzeit) {
+  const teile = String(startUhrzeit || '06:00').split(':').map(Number);
+  const [stunde, minute] = [teile[0] || 0, teile[1] || 0];
+  const jetzt = new Date();
+  return jetzt.getHours() > stunde || (jetzt.getHours() === stunde && jetzt.getMinutes() >= minute);
 }
 
 // Eindeutige ID fuer einen Sammel-Durchlauf - gruppiert alle in diesem Lauf
@@ -96,9 +132,9 @@ async function pinHerunterladenUndFinalisieren(conn, pin, bekanntePhashes, log) 
 // Bilderkennung + Endbewertung. Nur Duplikate werden hier noch final
 // entschieden (status=doppelt), weil die schon vor der Bilderkennung
 // eindeutig aussortiert werden koennen.
-async function batchVerarbeiten({ conn, page, laufId, ebene }) {
+async function batchVerarbeiten({ conn, page, laufId, ebene, zusatzAbbruchFn }) {
   const gesammelt = dbMod.pinsEinesLaufs(conn, laufId);
-  const mitHerzen = await herzenSicherstellen(page, conn, gesammelt, einstellungen, log, () => pruefeAbbruch(conn));
+  const mitHerzen = await herzenSicherstellen(page, conn, gesammelt, einstellungen, log, () => { pruefeAbbruch(conn); zusatzAbbruchFn?.(); });
   const wirdGeladen = vorfilterAnwenden(conn, laufId, mitHerzen, einstellungen, log);
 
   let heruntergeladenAnzahl = 0;
@@ -107,6 +143,7 @@ async function batchVerarbeiten({ conn, page, laufId, ebene }) {
 
   for (const pin of wirdGeladen) {
     pruefeAbbruch(conn);
+    zusatzAbbruchFn?.();
     if (ebene === 'haupt' && pin.aehnlicheAusloesen && liveEinstellungen().quelleAehnlichePinsAktiv !== false) {
       await aehnlichePinsEinsammelnUndVerarbeiten({ conn, page, originPin: pin });
     }
@@ -203,7 +240,7 @@ async function aehnlichePinsEinsammelnUndVerarbeiten({ conn, page, originPin }) 
 // begriffe.json-Rotation zu stammen - dann wird der Warteschlangen-Eintrag
 // mit der lauf_id verknuepft (fuer die Live-Fundzahl, siehe web.js) und am
 // Ende auf 'fertig' gesetzt.
-async function einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlangeId }) {
+async function einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlangeId, zusatzAbbruchFn }) {
   const quelle = quelleEintrag.typ === 'suche' ? 'suche' : 'startseite';
   const suchbegriff = quelleEintrag.typ === 'suche' ? quelleEintrag.begriff : null;
   // Home-Feed hat keinen Suchbegriff und damit keine bekannte Sprache.
@@ -237,11 +274,11 @@ async function einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlan
       einstellungen,
       speichernFn: (pin) => dbMod.pinEinfuegenFallsNeu(conn, pin),
       log,
-      pruefeAbbruchFn: () => pruefeAbbruch(conn),
+      pruefeAbbruchFn: () => { pruefeAbbruch(conn); zusatzAbbruchFn?.(); },
     });
     await pruefeAngemeldet(page); // Sicherheitsnetz: Session kann auch mitten im Scrollen ablaufen
 
-    const ergebnis = await batchVerarbeiten({ conn, page, laufId, ebene: 'haupt' });
+    const ergebnis = await batchVerarbeiten({ conn, page, laufId, ebene: 'haupt', zusatzAbbruchFn });
 
     durchlaufZusammenfassung({
       quelle,
@@ -260,19 +297,24 @@ async function einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlan
         gefunden_anzahl: gefunden,
       });
     }
+    return ergebnis; // Schritt 1.2: der taegliche Startseiten-Lauf braucht heruntergeladenAnzahl fuer sein Tagesziel
   } catch (e) {
     if (e instanceof LaufAbgebrochenError) {
-      // Punkt 3: bewusster Nutzer-Abbruch - bereits gefundene Pins bleiben in
-      // der DB (nichts wird geloescht), nur der Lauf-Status aendert sich.
-      // Kein echter Fehler aus Sicht von haupt() - deshalb hier NICHT
-      // weiterwerfen, die Schleife macht ohne Wartezeit/Fehlerzaehler weiter.
-      log(`[abbruch] Durchlauf ${laufId} auf Nutzerwunsch abgebrochen - bereits gefundene Pins bleiben gespeichert.`);
+      // Punkt 3 (Nutzer-Abbruch) ODER Schritt 1.2 (Zeitlimit): bereits
+      // gefundene Pins bleiben in der DB (nichts wird geloescht), nur der
+      // Lauf-Status aendert sich. Kein echter Fehler - wird aber (anders als
+      // frueher) an den Aufrufer WEITERGEWORFEN, der entscheidet, ob er (z.B.
+      // beim naechsten Warteschlangen-Eintrag) trotzdem weitermacht oder
+      // (z.B. Zeitlimit/Nutzer-Abbruch beim taeglichen Lauf) ganz aufhoert.
+      log(`[abbruch] Durchlauf ${laufId} abgebrochen (${e.message}) - bereits gefundene Pins bleiben gespeichert.`);
       dbMod.laufAbschliessen(conn, laufId, 'abgebrochen');
       if (warteschlangeId) {
         dbMod.warteschlangeStatusSetzen(conn, warteschlangeId, 'abgebrochen', { beendet_am: new Date().toISOString() });
       }
-      dbMod.abbruchZuruecksetzen(conn);
-      return;
+      // Nur bei einem echten Nutzer-Klick zuruecksetzen - bei einem reinen
+      // Zeitlimit-Stopp war das DB-Flag ohnehin nie gesetzt (kein Klick).
+      if (!(e instanceof ZeitlimitErreichtError)) dbMod.abbruchZuruecksetzen(conn);
+      throw e;
     }
     dbMod.laufAbschliessen(conn, laufId, 'fehler');
     if (warteschlangeId) {
@@ -282,63 +324,128 @@ async function einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlan
   }
 }
 
+// Schritt 1.2: alle aktuell wartenden Warteschlangen-Eintraege (manuell
+// ueber die Oberflaeche angestossene Einzelsuchen, TEIL 4/5a) nacheinander
+// abarbeiten, EIN Browser fuer alle (statt pro Eintrag neu zu oeffnen).
+// Bricht ein Eintrag per Nutzer-Abbruch ab, bleiben weitere wartende
+// Eintraege unangetastet stehen - der naechste Trigger (naechster Tag,
+// naechster Klick) versucht sie erneut.
+async function warteschlangeAbarbeiten(conn, page) {
+  let eintrag;
+  while ((eintrag = dbMod.warteschlangeNaechsterWartenderEintrag(conn))) {
+    const quelleEintrag = { typ: 'suche', begriff: eintrag.suchbegriff, sprache: eintrag.sprache };
+    try {
+      await einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlangeId: eintrag.id });
+    } catch (e) {
+      if (e instanceof LaufAbgebrochenError) {
+        log(`[warteschlange] Abgebrochen (${e.message}) - verbleibende Eintraege bleiben in der Warteschlange stehen.`);
+        return;
+      }
+      throw e;
+    }
+  }
+}
+
+// Schritt 1.2: der taegliche (oder manuell angestossene) Startseiten-Lauf.
+// Wiederholt einenDurchlaufAusfuehren() mit quelle=startseite, bis entweder
+// sammlerZielMemesProTag NEU heruntergeladene (nicht: Werbung/Duplikat/schon
+// bekannte) Pins erreicht sind, oder sammlerMaxLaufzeitMinuten seit Start
+// vergangen sind - je nachdem, was zuerst eintritt.
+async function startseitenLaufMitZielUndZeitlimit({ conn, page, live }) {
+  const startZeitpunkt = Date.now();
+  let gesamtHeruntergeladen = 0;
+  while (gesamtHeruntergeladen < live.sammlerZielMemesProTag) {
+    try {
+      pruefeZeitlimit(startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
+      const ergebnis = await einenDurchlaufAusfuehren({
+        conn, page,
+        quelleEintrag: { typ: 'startseite' },
+        warteschlangeId: null,
+        zusatzAbbruchFn: () => pruefeZeitlimit(startZeitpunkt, live.sammlerMaxLaufzeitMinuten),
+      });
+      gesamtHeruntergeladen += ergebnis.heruntergeladenAnzahl;
+      log(`[start] Startseiten-Lauf: ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute heruntergeladen.`);
+    } catch (e) {
+      if (e instanceof LaufAbgebrochenError) {
+        log(`[start] Startseiten-Lauf beendet (${e.message}) - insgesamt ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute.`);
+        return;
+      }
+      throw e; // echter Fehler - vom Aufrufer (haupt()) behandelt
+    }
+  }
+  log(`[start] Tagesziel erreicht: ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute heruntergeladen.`);
+}
+
 async function haupt() {
   log('PinScout startet...');
   const conn = dbMod.oeffneDatenbank();
   log(`Datenbank geoeffnet: ${dbMod.DB_PFAD}`);
   dbMod.abbruchZuruecksetzen(conn); // sauberer Start - ein evtl. von einem harten Absturz noch offener Abbruch-Wunsch verfaellt
 
-  const { browser, page } = await browserStarten();
-
+  // Browser-frei (reiner fetch-Download, siehe Kommentar an der Funktion) -
+  // laeuft bewusst VOR der Trigger-Schleife, einmalig bei jedem Prozessstart.
   await unterbrocheneDownloadsFortsetzen(conn);
 
+  // Schritt 1.2: kein dauerhaft offener Browser mehr. Stattdessen alle ~30s
+  // pruefen, ob einer von drei Trigger-Faellen vorliegt (Warteschlange,
+  // manueller Knopf, Tagesplan) - nur DANN einen Browser oeffnen, den Lauf
+  // fahren und ihn danach wieder KOMPLETT schliessen (Nutzer-Vorgabe). Im
+  // Leerlauf (die meiste Zeit des Tages) verbraucht der Prozess so praktisch
+  // keine Ressourcen.
   let fehlerHintereinander = 0;
-  const rotation = quellenRotation(begriffeConfig);
-
   while (true) {
-    // TEIL 4: vor jeder neuen Runde ZUERST die Warteschlange pruefen (ein
-    // laufender Durchlauf wird nie unterbrochen, das hier passiert nur
-    // zwischen zwei Durchlaeufen). Ist sie leer, entscheidet Punkt 2 ueber
-    // das weitere Vorgehen: Automatikbetrieb an -> normale Rotation,
-    // Automatikbetrieb aus -> Leerlauf (nichts tun, bis ein Auftrag kommt).
-    const aktuelleEinstellungen = liveEinstellungen();
+    const live = liveEinstellungen();
     const wartenderEintrag = dbMod.warteschlangeNaechsterWartenderEintrag(conn);
-    let quelleEintrag;
-    let warteschlangeId = null;
+    const manuellAngefordert = dbMod.istManuellerStartAngefordert(conn);
+    const tagesplanFaellig = live.automatikBetrieb !== false
+      && live.quelleStartseiteAktiv !== false
+      && zeitplanErreicht(live.sammlerStartUhrzeit)
+      && !dbMod.istHeutigerSammlerLaufSchonGestartet(conn);
 
-    if (wartenderEintrag) {
-      quelleEintrag = { typ: 'suche', begriff: wartenderEintrag.suchbegriff, sprache: wartenderEintrag.sprache };
-      warteschlangeId = wartenderEintrag.id;
-    } else if (aktuelleEinstellungen.automatikBetrieb === false) {
-      await warte(2000); // Leerlauf - kurz warten und erneut auf einen neuen Warteschlangen-Eintrag pruefen
+    if (!wartenderEintrag && !manuellAngefordert && !tagesplanFaellig) {
+      await warte(30000); // Leerlauf - kein Browser offen
       continue;
-    } else {
-      // Startseite live ueberspringbar (Punkt 2) - ohne den Generator selbst
-      // neu erzeugen zu muessen, einfach beim naechsten "kein Startseite"-
-      // Eintrag weitermachen.
-      quelleEintrag = rotation.next().value;
-      while (quelleEintrag.typ === 'startseite' && aktuelleEinstellungen.quelleStartseiteAktiv === false) {
-        quelleEintrag = rotation.next().value;
-      }
     }
 
+    // Manuellen Knopf SOFORT zuruecksetzen (vor dem eigentlichen Lauf) -
+    // genau ein Lauf pro Klick, ein zweiter Klick waehrend des Laufs wird
+    // dadurch nicht ignoriert, loest aber auch keinen dritten Lauf aus.
+    if (manuellAngefordert) dbMod.manuellenStartZuruecksetzen(conn);
+
+    const grund = wartenderEintrag
+      ? `Warteschlangen-Eintrag "${wartenderEintrag.suchbegriff}"`
+      : manuellAngefordert
+        ? 'manueller Start ueber die Web-UI'
+        : `Tagesplan (${live.sammlerStartUhrzeit})`;
+    log(`[start] Trigger: ${grund} - oeffne Browser.`);
+
+    const { browser, page } = await browserStarten();
+    let harterStopp = false;
     try {
-      await einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlangeId });
+      if (wartenderEintrag) {
+        await warteschlangeAbarbeiten(conn, page);
+      } else {
+        await startseitenLaufMitZielUndZeitlimit({ conn, page, live });
+      }
       fehlerHintereinander = 0;
     } catch (e) {
       fehlerHintereinander++;
-      fehler(`Durchlauf fehlgeschlagen (${fehlerHintereinander}/${einstellungen.maxFehlerHintereinander} hintereinander): ${e.message}`);
+      fehler(`[start] Lauf fehlgeschlagen (${fehlerHintereinander}/${einstellungen.maxFehlerHintereinander} hintereinander): ${e.message}`);
       if (fehlerHintereinander >= einstellungen.maxFehlerHintereinander) {
         fehler(
-          `${einstellungen.maxFehlerHintereinander} Fehler hintereinander - stoppe bewusst, statt sinnlos weiterzuhaemmern. ` +
+          `${einstellungen.maxFehlerHintereinander} Lauf-Fehlschlaege hintereinander - stoppe bewusst, statt sinnlos weiterzuhaemmern. ` +
           `Wahrscheinlichste Ursache: Cookies abgelaufen (siehe Meldung oben) oder Pinterest hat sein Seitenformat geaendert. ` +
-          `Nach Behebung: pm2 restart pinscout.`
+          `Nach Behebung: pm2 restart pinscout (zeigt sich bis dahin in der Web-UI als "errored").`
         );
-        await browser.close();
-        conn.close();
-        process.exit(1);
+        harterStopp = true;
       }
-      await warte(einstellungen.wartezeitNachFehlerMs);
+    } finally {
+      await browser.close();
+      log('[start] Browser komplett geschlossen.');
+    }
+    if (harterStopp) {
+      conn.close();
+      process.exit(1);
     }
   }
 }

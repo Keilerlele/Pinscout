@@ -44,11 +44,17 @@ function flacheSucheListe(begriffeConfig) {
 // ueberspringt es bei Bedarf selbst (siehe index.js: haupt()). Das macht den
 // Schalter wirksam ohne Neustart, ohne den Generator selbst neu erzeugen zu
 // muessen.
+//
+// NUTZER-VORGABE (Schritt 1.1): eine LEERE Suchbegriffsliste ist KEIN
+// Fehler mehr - die Rotation ueberspringt Suchbegriffe dann einfach und
+// liefert nur noch die Startseite. Frueher warf das hier einen Fehler, der
+// den gesamten Sammler-Prozess in eine Crash-Schleife schickte: pm2 startete
+// ihn sofort neu, der naechste Versuch crashte am selben leeren Array genauso
+// schnell wieder (gemessen: ~1x/Sekunde, 385.000+ Neustarts, bis der Prozess
+// manuell gestoppt wurde). sucheListe.length===0 bedeutet jetzt einfach: die
+// "for"-Schleife unten macht 0 Durchlaeufe, direkt weiter zu "startseite".
 function* quellenRotation(begriffeConfig) {
   const sucheListe = flacheSucheListe(begriffeConfig);
-  if (!sucheListe.length) {
-    throw new Error('config/begriffe.json enthaelt keine Suchbegriffe. Bitte mindestens ein Thema mit de/en-Begriffen eintragen.');
-  }
   while (true) {
     for (const eintrag of sucheListe) yield eintrag;
     yield { typ: 'startseite' };

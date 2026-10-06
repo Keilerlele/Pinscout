@@ -134,6 +134,8 @@ function migrationenAnwenden(db) {
     ['hat_wasserzeichen', 'INTEGER DEFAULT NULL'],
     ['wirkt_wie_videobild', 'INTEGER DEFAULT NULL'],
     ['schon_verwendet', 'INTEGER DEFAULT 0'],
+    // Schritt 1.3: Werbung/Promoted hart raus (siehe mitschnitt.js).
+    ['ist_promoted', 'INTEGER DEFAULT 0'],
   ];
   for (const [name, typ] of neueSpalten) {
     if (!vorhandeneSpalten.includes(name)) {
@@ -147,6 +149,14 @@ function migrationenAnwenden(db) {
     // (nach angelegt_am) als Startwert, statt alle auf NULL/0 zu setzen.
     const alte = db.prepare(`SELECT id FROM warteschlange WHERE status = 'wartend' ORDER BY angelegt_am ASC`).all();
     alte.forEach((row, i) => db.prepare(`UPDATE warteschlange SET warteschlange_reihenfolge = ? WHERE id = ?`).run(i, row.id));
+  }
+  // Schritt 1.2: manueller "Jetzt sammeln"-Knopf in der Web-UI, signalisiert
+  // dem Sammler-Prozess prozessuebergreifend (gleiches Muster wie
+  // abbruch_angefordert) den Wunsch nach einem sofortigen Tageslauf,
+  // unabhaengig von sammlerStartUhrzeit.
+  const vorhandeneSteuerungSpalten = db.prepare('PRAGMA table_info(laufsteuerung)').all().map((s) => s.name);
+  if (!vorhandeneSteuerungSpalten.includes('manueller_start_angefordert')) {
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN manueller_start_angefordert INTEGER DEFAULT 0`);
   }
   altbestandMarkieren(db);
   zombiesAufOhneBildSetzen(db);
@@ -197,14 +207,21 @@ function pinEinfuegenFallsNeu(db, pin) {
   // nie durch Herzen/Vorfilter/Download/Vision (alle diese Abfragen filtern
   // auf status='gesammelt'). Kein Download, keine Bilderkennung, kein
   // rueckwirkendes Erkennen von Altbestand (siehe Auftrag).
-  const status = pin.ist_video ? 'ist_video' : 'gesammelt';
+  //
+  // Schritt 1.3: Werbung/Promoted (pin.ist_promoted, siehe mitschnitt.js)
+  // genauso SOFORT mit status='werbung' abgelegt statt 'gesammelt' - exakt
+  // dasselbe Muster wie ist_video (kein Download, keine Bilderkennung noetig,
+  // das Feld sagt es schon eindeutig). Reihenfolge: ist_video zuerst (ein
+  // promoteter Pin kann theoretisch auch ein Video sein - dann ist "Video"
+  // die aussagekraeftigere Einordnung fuer die Statistik).
+  const status = pin.ist_video ? 'ist_video' : pin.ist_promoted ? 'werbung' : 'gesammelt';
   db.prepare(`
     INSERT INTO pins (
       pin_id, quelle, suchbegriff, sprache_begriff, bild_url, breite, hoehe,
-      saves, repins, herzen, beschreibung, status, gefunden_am, punkte_vorlaeufig, lauf_id, ist_video
+      saves, repins, herzen, beschreibung, status, gefunden_am, punkte_vorlaeufig, lauf_id, ist_video, ist_promoted
     ) VALUES (
       @pin_id, @quelle, @suchbegriff, @sprache_begriff, @bild_url, @breite, @hoehe,
-      @saves, @repins, @herzen, @beschreibung, @status, @gefunden_am, 1, @lauf_id, @ist_video
+      @saves, @repins, @herzen, @beschreibung, @status, @gefunden_am, 1, @lauf_id, @ist_video, @ist_promoted
     )
   `).run({
     pin_id: pin.pin_id,
@@ -226,6 +243,7 @@ function pinEinfuegenFallsNeu(db, pin) {
     gefunden_am: new Date().toISOString(),
     lauf_id: pin.lauf_id ?? null,
     ist_video: pin.ist_video ? 1 : 0,
+    ist_promoted: pin.ist_promoted ? 1 : 0,
   });
   return true;
 }
@@ -412,6 +430,37 @@ function abbruchZuruecksetzen(db) {
 
 function istAbbruchAngefordert(db) {
   return db.prepare(`SELECT abbruch_angefordert FROM laufsteuerung WHERE id = 1`).get().abbruch_angefordert === 1;
+}
+
+// Schritt 1.2: manueller "Jetzt sammeln"-Knopf in der Web-UI. Gleiches
+// Muster wie der Abbruch-Wunsch oben - web.js setzt das Flag, der Sammler
+// (index.js, Leerlauf-Pruefschleife) liest es und setzt es nach dem
+// Anstossen sofort zurueck (nicht erst nach dem ganzen Lauf, sonst wuerde
+// ein zweiter Klick waehrend des Laufs ignoriert, aber auch nicht
+// nachtraeglich einen zweiten Lauf ausloesen).
+function manuellenStartAnfordern(db) {
+  db.prepare(`UPDATE laufsteuerung SET manueller_start_angefordert = 1 WHERE id = 1`).run();
+}
+function manuellenStartZuruecksetzen(db) {
+  db.prepare(`UPDATE laufsteuerung SET manueller_start_angefordert = 0 WHERE id = 1`).run();
+}
+function istManuellerStartAngefordert(db) {
+  return db.prepare(`SELECT manueller_start_angefordert FROM laufsteuerung WHERE id = 1`).get().manueller_start_angefordert === 1;
+}
+
+// Schritt 1.2: wurde heute (lokale Zeit) schon ein Startseite-Lauf
+// GESTARTET (egal ob per Zeitplan oder manuellem Knopf, egal ob er schon
+// fertig ist oder noch laeuft)? Verhindert, dass die taegliche
+// Zeitplan-Pruefung denselben Tag mehrfach ausloest (sie prueft alle 30s,
+// siehe index.js). Ein manueller Klick ignoriert das bewusst NICHT - der
+// Knopf soll jederzeit einen zusaetzlichen Lauf anstossen koennen.
+function istHeutigerSammlerLaufSchonGestartet(db) {
+  const mitternachtHeute = new Date();
+  mitternachtHeute.setHours(0, 0, 0, 0);
+  const row = db.prepare(
+    `SELECT 1 FROM laeufe WHERE quelle = 'startseite' AND gestartet_am >= ? LIMIT 1`
+  ).get(mitternachtHeute.toISOString());
+  return !!row;
 }
 
 // Live-Fundzahl fuer den gerade laufenden Warteschlangen-Eintrag (TEIL 5b) -
@@ -741,4 +790,8 @@ module.exports = {
   memeAussortiertSetzen,
   memeSchonVerwendetSetzen,
   memeSternSetzen,
+  manuellenStartAnfordern,
+  manuellenStartZuruecksetzen,
+  istManuellerStartAngefordert,
+  istHeutigerSammlerLaufSchonGestartet,
 };

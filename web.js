@@ -11,7 +11,7 @@ const express = require('express');
 const dbMod = require('./src/db');
 const { browserStarten } = require('./src/browser');
 const { merken, entfernen } = require('./src/board');
-const { pinDetailUrl, begriffEntpacken, flacheSucheListe } = require('./src/quellen');
+const { pinDetailUrl, begriffEntpacken } = require('./src/quellen');
 const { log, fehler } = require('./src/logger');
 
 const einstellungen = require('./config/einstellungen.json');
@@ -50,41 +50,37 @@ function pm2StatusAbfragen() {
     const ausgabe = execSync('pm2 jlist', { encoding: 'utf8', timeout: 5000 });
     const liste = JSON.parse(ausgabe);
     const statusVon = (name) => liste.find((p) => p.name === name)?.pm2_env?.status ?? null;
+    const sammlerStatus = statusVon('pinscout');
     return {
-      sammlerLaeuft: statusVon('pinscout') === 'online',
+      sammlerLaeuft: sammlerStatus === 'online',
+      // Schritt 1.1: pm2 gibt bei max_restarts auf und bleibt auf "errored"
+      // stehen (siehe ecosystem.config.js) - das muss in der Oberflaeche klar
+      // auffallen, statt nur als "laeuft nicht" (= koennte auch einfach
+      // gestoppt sein) durchzugehen.
+      sammlerFehlerhaft: sammlerStatus === 'errored',
       visionLaeuft: statusVon('pinscout-vision') === 'online',
     };
   } catch (e) {
     // pm2 selbst nicht erreichbar (z.B. laeuft dieser Prozess mal ohne pm2
     // zum Testen) - lieber unbekannt melden als falsch "laeuft nicht".
-    return { sammlerLaeuft: null, visionLaeuft: null };
+    return { sammlerLaeuft: null, sammlerFehlerhaft: null, visionLaeuft: null };
   }
 }
 
-// Punkt 4a: bestmoegliche Vorschau, was als Naechstes drankommt. Web.js und
-// der Sammler sind getrennte Prozesse ohne gemeinsamen Speicher - die
-// Warteschlange kennen wir exakt (liegt in der DB), die reine begriffe.json-
-// Rotation muss hier separat nachgebildet werden (flacheSucheListe ist
-// deterministisch, siehe quellen.js), das ist also eine Vorhersage, kein
-// garantierter Wert (der Sammler kann z.B. durch "Aehnliche Pins" dazwischen
-// noch etwas anderes einschieben).
-function naechsteQuelleVorschau(laufendZeile, einstAktuell) {
+// Punkt 4a, seit Schritt 1.2 vereinfacht: der Sammler laeuft automatisch
+// NUR noch per Startseite-Tagesplan (keine begriffe.json-Rotation mehr,
+// siehe index.js) - die Vorschau muss deshalb keine Suchbegriff-Reihenfolge
+// mehr nachbilden, nur noch Warteschlange vs. Tagesplan/Leerlauf
+// unterscheiden.
+function naechsteQuelleVorschau(einstAktuell) {
   const wartend = dbMod.warteschlangeNaechsterWartenderEintrag(conn);
   if (wartend) return `Suchbegriff „${wartend.suchbegriff}" (${wartend.sprache}) aus der Warteschlange`;
-  if (einstAktuell.automatikBetrieb === false) return 'Leerlauf - wartet auf Auftrag';
-  const sucheListe = flacheSucheListe(begriffeLesen());
-  if (!sucheListe.length) return 'Startseite';
-  if (!laufendZeile || laufendZeile.quelle !== 'suche') {
-    return `Suchbegriff „${sucheListe[0].begriff}" (${sucheListe[0].sprache})`;
+  if (einstAktuell.automatikBetrieb === false) return 'Leerlauf - Automatikbetrieb aus (nur Warteschlange/manueller Start)';
+  if (einstAktuell.quelleStartseiteAktiv === false) return 'Leerlauf - Startseiten-Quelle deaktiviert';
+  if (dbMod.istHeutigerSammlerLaufSchonGestartet(conn)) {
+    return `Heute bereits gelaufen - naechster automatischer Lauf morgen um ${einstAktuell.sammlerStartUhrzeit} Uhr`;
   }
-  const idx = sucheListe.findIndex((e) => e.begriff === laufendZeile.suchbegriff && e.sprache === laufendZeile.sprache);
-  if (idx === -1 || idx === sucheListe.length - 1) {
-    return einstAktuell.quelleStartseiteAktiv !== false
-      ? 'Startseite'
-      : `Suchbegriff „${sucheListe[0].begriff}" (${sucheListe[0].sprache})`;
-  }
-  const naechster = sucheListe[idx + 1];
-  return `Suchbegriff „${naechster.begriff}" (${naechster.sprache})`;
+  return `Startseite, taeglich ab ${einstAktuell.sammlerStartUhrzeit} Uhr (oder jederzeit per "Jetzt sammeln")`;
 }
 
 app.get('/api/kopf', (req, res) => {
@@ -95,7 +91,11 @@ app.get('/api/kopf', (req, res) => {
     lauf: laufendZeile,
     leerlauf: !laufendZeile && einstAktuell.automatikBetrieb === false,
     automatikBetrieb: einstAktuell.automatikBetrieb !== false,
-    naechsteQuelle: naechsteQuelleVorschau(laufendZeile, einstAktuell),
+    naechsteQuelle: naechsteQuelleVorschau(einstAktuell),
+    manuellerStartAngefordert: dbMod.istManuellerStartAngefordert(conn),
+    sammlerStartUhrzeit: einstAktuell.sammlerStartUhrzeit,
+    sammlerZielMemesProTag: einstAktuell.sammlerZielMemesProTag,
+    heutigerLaufSchonGestartet: dbMod.istHeutigerSammlerLaufSchonGestartet(conn),
     statistiken: dbMod.kopfstatistiken(conn),
     themenZaehler: dbMod.themenZaehler(conn),
   });
@@ -274,6 +274,20 @@ app.post('/api/einstellungen', (req, res) => {
 // sofort ab, statt bis zum natuerlichen Ende weiterzulaufen.
 app.post('/api/lauf/abbrechen', (req, res) => {
   dbMod.abbruchAnfordern(conn);
+  res.json({ ok: true });
+});
+
+// Schritt 1.2: manueller "Jetzt sammeln"-Knopf - setzt nur das DB-Flag, das
+// index.js in seiner Leerlauf-Pruefschleife (alle ~30s) abholt und daraufhin
+// einen Browser oeffnet und GENAU EINEN Startseiten-Lauf faehrt (Ziel/
+// Zeitlimit wie beim Tagesplan). Lehnt ab, wenn schon ein Lauf aktiv ist
+// (sonst wuerde der Knopf scheinbar nichts tun, obwohl er etwas fuer SPAETER
+// vormerkt - lieber eine klare Fehlermeldung).
+app.post('/api/sammler/jetzt-starten', (req, res) => {
+  if (dbMod.laufAktuell(conn)) {
+    return res.status(409).json({ ok: false, fehler: 'Es laeuft bereits ein Durchlauf.' });
+  }
+  dbMod.manuellenStartAnfordern(conn);
   res.json({ ok: true });
 });
 

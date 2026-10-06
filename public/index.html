@@ -152,6 +152,8 @@
       <h3>Betriebsmodus</h3>
       <label class="st-toggle"><input type="checkbox" id="st_automatik"> Automatikbetrieb (aus = nur Warteschlange)</label>
       <div class="st-dim" style="margin-bottom:8px">Aus: Sammler bearbeitet ausschließlich die Warteschlange und geht sonst in den Leerlauf.</div>
+      <div class="st-dim" style="margin-bottom:8px">Automatischer Startseiten-Lauf täglich ab <b id="st_startzeit_anzeige">-</b> Uhr (Ziel: <b id="st_tagesziel_anzeige">-</b> Memes, siehe Einstellungen).</div>
+      <button id="st_jetzt_btn" class="st-btn-klein">▶ Jetzt sammeln</button>
       <button id="st_abbrechen_btn" class="st-btn-klein st-btn-stop">⏹ Aktuellen Lauf abbrechen</button>
     </div>
 
@@ -295,11 +297,12 @@ function dauerSeitText(gestartetAm) {
 function laufzeileRendern(d) {
   const host = document.getElementById('laufzeile');
   if (d.leerlauf) {
-    host.innerHTML = `<span class="lauf-leerlauf">⏸ Leerlauf - wartet auf Auftrag</span>`;
+    host.innerHTML = `<span class="lauf-leerlauf">⏸ Leerlauf - wartet auf Auftrag</span><span class="st-dim">als Nächstes: ${d.naechsteQuelle}</span>`;
     return;
   }
   if (!d.lauf) {
-    host.innerHTML = `<span class="st-dim">(noch kein Lauf)</span><span class="st-dim">als Nächstes: ${d.naechsteQuelle}</span>`;
+    const wartet = d.manuellerStartAngefordert ? ' <span class="st-dim">(manueller Start angefordert - startet in Kürze)</span>' : '';
+    host.innerHTML = `<span class="st-dim">(noch kein Lauf)</span><span class="st-dim">als Nächstes: ${d.naechsteQuelle}</span>${wartet}`;
     return;
   }
   const lauf = d.lauf;
@@ -318,13 +321,15 @@ async function kopfLaden() {
   const punkt = (an) => an === null ? 'status-unbekannt' : an ? 'status-an' : 'status-aus';
   const s = d.statistiken;
   document.getElementById('kopfzeile').innerHTML = `
-    <span><span class="status-punkt ${punkt(d.sammlerLaeuft)}"></span>Sammler</span>
+    <span><span class="status-punkt ${punkt(d.sammlerLaeuft)}"></span>Sammler${d.sammlerFehlerhaft ? ' <span class="st-dim" style="color:var(--coral)">(Fehler - mehrfach abgestürzt, siehe pm2 logs pinscout)</span>' : ''}</span>
     <span><span class="status-punkt ${punkt(d.visionLaeuft)}"></span>Bilderkennung</span>
     <span class="statgrp">gesammelt <b>${s.gesammelt}</b> · vorgemerkt <b>${s.vorgemerkt}</b> · geprüft <b>${s.visionGeprueft}</b> · angenommen <b>${s.angenommen}</b> · verwendet <b>${s.verwendet}</b></span>
     <span class="statgrp">wartet auf Bilderkennung: <b>${s.wartetAufVision}</b></span>
   `;
   laufzeileRendern(d);
   document.getElementById('themenzeile').innerHTML = d.themenZaehler.map(t => `<span>${t.thema || '(ohne Thema)'} ${t.n}</span>`).join('') || '(noch keine angenommenen Memes)';
+  document.getElementById('st_startzeit_anzeige').textContent = d.sammlerStartUhrzeit ?? '-';
+  document.getElementById('st_tagesziel_anzeige').textContent = d.sammlerZielMemesProTag ?? '-';
 }
 
 async function filterOptionenLaden() {
@@ -1014,6 +1019,18 @@ document.getElementById('st_startseite').addEventListener('change', (e) => {
 });
 document.getElementById('st_aehnliche').addEventListener('change', (e) => {
   apiPost('/api/einstellungen', { quelleAehnlichePinsAktiv: e.target.checked }).then(() => toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}));
+});
+
+// Schritt 1.2: manueller Trigger - index.js holt das Flag in seiner
+// Leerlauf-Pruefschleife ab (bis zu ~30s Verzoegerung) und faehrt dann einen
+// kompletten Startseiten-Lauf (Browser oeffnen, Ziel/Zeitlimit, Browser
+// wieder schliessen).
+document.getElementById('st_jetzt_btn').addEventListener('click', async () => {
+  try {
+    await apiPost('/api/sammler/jetzt-starten');
+    toastZeigen('Angefordert - startet in Kürze (Browser öffnet sich serverseitig).', () => {});
+    setTimeout(kopfLaden, 1500);
+  } catch (e) { alert('Fehler: ' + e.message); }
 });
 
 // Punkt 3
