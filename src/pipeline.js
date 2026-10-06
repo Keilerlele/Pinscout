@@ -177,6 +177,15 @@ async function herzenSicherstellen(page, conn, kandidaten, einstellungen, log, p
 // Herz-Zahl bekommt seinen Rang + die Laufgroesse gespeichert, unabhaengig
 // vom Ergebnis - fuer eine spaetere Auswertung interessant.
 //
+// Schritt 1.3 (Nutzer-Vorgabe): "wenig Herzen soll nur noch einsortieren,
+// nicht mehr hart aussortieren". Per einstellungen.herzenVorfilterAktiv
+// (Default jetzt false) abschaltbar - bei false laesst JEDER Pin mit
+// ermittelter Herzzahl durch (rang/laufgroesse werden trotzdem gespeichert,
+// damit eine spaetere Stufe/Sortierung "wenig Herzen -> weiter hinten"
+// einsortieren kann, siehe rang_punkte.json/endbewertung.js). Die alten
+// Schwellenwerte (vorfilterAnteil/vorfilterMindestHerzen) bleiben in
+// einstellungen.json stehen, fuer ein spaeteres Wiedereinschalten.
+//
 // aehnlichePinsAnteil bestimmt zusaetzlich, welche vorgemerkten Pins das
 // Einsammeln "Aehnlicher Pins" ausloesen (oberste X% des Laufs, ersetzt die
 // alte Schwelle "ab 7 Punkten" - die gibt es hier ja nicht mehr).
@@ -189,6 +198,7 @@ function vorfilterAnwenden(conn, laufId, mitHerzen, einstellungen, log) {
     );
   }
 
+  const vorfilterAktiv = einstellungen.herzenVorfilterAktiv === true;
   const sortiert = [...mitHerzen].sort((a, b) => b.herzen - a.herzen);
   const vorfilterGrenze = Math.floor(laufgroesse * einstellungen.vorfilterAnteil);
   const aehnlicheGrenze = Math.floor(laufgroesse * einstellungen.aehnlichePinsAnteil);
@@ -205,7 +215,8 @@ function vorfilterAnwenden(conn, laufId, mitHerzen, einstellungen, log) {
     // nie mehr los. 'vorgemerkt' wird jetzt AUSSCHLIESSLICH gemeinsam mit
     // dateipfad in derselben statusSetzen()-Aktualisierung vergeben (siehe
     // index.js: pinHerunterladenUndFinalisieren).
-    const status = (inOberstenAnteil && genugHerzen) ? 'wird_geladen' : 'zu_wenig_herzen';
+    const laesstDurch = vorfilterAktiv ? (inOberstenAnteil && genugHerzen) : true;
+    const status = laesstDurch ? 'wird_geladen' : 'zu_wenig_herzen';
     db.vorfilterErgebnisSetzen(conn, pin.pin_id, { rang, laufgroesse, status });
     if (status === 'wird_geladen') {
       vorgemerkt.push({ ...pin, rang_im_lauf: rang, laufgroesse, aehnlicheAusloesen: i < aehnlicheGrenze });
@@ -213,9 +224,11 @@ function vorfilterAnwenden(conn, laufId, mitHerzen, einstellungen, log) {
   });
 
   log(
-    `[vorfilter] Lauf ${laufId}: ${laufgroesse} mit Herzzahl, oberste ${Math.round(einstellungen.vorfilterAnteil * 100)}% ` +
-    `UND >= ${einstellungen.vorfilterMindestHerzen} Herzen -> ${vorgemerkt.length}x wird_geladen, ` +
-    `${laufgroesse - vorgemerkt.length}x zu_wenig_herzen`
+    vorfilterAktiv
+      ? `[vorfilter] Lauf ${laufId}: ${laufgroesse} mit Herzzahl, oberste ${Math.round(einstellungen.vorfilterAnteil * 100)}% ` +
+        `UND >= ${einstellungen.vorfilterMindestHerzen} Herzen -> ${vorgemerkt.length}x wird_geladen, ` +
+        `${laufgroesse - vorgemerkt.length}x zu_wenig_herzen`
+      : `[vorfilter] Lauf ${laufId}: ${laufgroesse} mit Herzzahl, Vorfilter deaktiviert (herzenVorfilterAktiv=false) -> alle ${vorgemerkt.length}x wird_geladen (Rang/Laufgroesse nur zur Info gespeichert)`
   );
   return vorgemerkt;
 }

@@ -136,6 +136,11 @@ function migrationenAnwenden(db) {
     ['schon_verwendet', 'INTEGER DEFAULT 0'],
     // Schritt 1.3: Werbung/Promoted hart raus (siehe mitschnitt.js).
     ['ist_promoted', 'INTEGER DEFAULT 0'],
+    // Schritt 1.3: "echte Personen" ist jetzt eine weiche Markierung (siehe
+    // klassifizierung.js: weicheMarkierungen) statt hartem Ausschluss -
+    // deshalb (wie witz_uebersetzbar/hat_wasserzeichen/wirkt_wie_videobild
+    // schon vorher) eine eigene, filterbare Spalte statt nur im tags_json.
+    ['echte_personen', 'INTEGER DEFAULT NULL'],
   ];
   for (const [name, typ] of neueSpalten) {
     if (!vorhandeneSpalten.includes(name)) {
@@ -521,7 +526,7 @@ function visionErgebnisSpeichern(db, pinId, tags, status) {
   db.prepare(`
     UPDATE pins SET
       ist_meme = ?, meme_sicherheit = ?, sprache_im_bild = ?, wortanzahl_im_bild = ?,
-      witz_uebersetzbar = ?, hat_wasserzeichen = ?, wirkt_wie_videobild = ?,
+      witz_uebersetzbar = ?, hat_wasserzeichen = ?, wirkt_wie_videobild = ?, echte_personen = ?,
       tags_json = ?, status = ?, entschieden_am = ?
     WHERE pin_id = ?
   `).run(
@@ -532,11 +537,20 @@ function visionErgebnisSpeichern(db, pinId, tags, status) {
     tags.witz_uebersetzbar ? 1 : 0,
     tags.hat_wasserzeichen ? 1 : 0,
     tags.wirkt_wie_videobild ? 1 : 0,
+    tags.echte_personen ? 1 : 0,
     JSON.stringify(tags),
     status,
     new Date().toISOString(),
     pinId
   );
+}
+
+// Schritt 1.4: Sprach-Korrektur-Button in der Durchsicht - die Bilderkennung
+// liegt bei der Sprache oft falsch (siehe CLAUDE.md fuer Beispiele). Setzt
+// NUR die Spalte, die Stufen-Neuberechnung macht web.js direkt danach
+// (braucht rang_punkte.json + weicheMarkierungen, beides nicht in db.js).
+function spracheImBildKorrigieren(db, pinId, neueSprache) {
+  db.prepare('UPDATE pins SET sprache_im_bild = ? WHERE pin_id = ?').run(neueSprache, pinId);
 }
 
 // Fehlgeschlagener Versuch (Netzwerk/API-Fehler oder kein gueltiges JSON
@@ -564,15 +578,17 @@ function pinsZurEndbewertung(db) {
   `).all();
 }
 
-// GEAENDERT: Gruppierung ist jetzt suchbegriff+sprache_im_bild UEBER ALLE
-// Laeufe hinweg (nicht mehr pro einzelner lauf_id) - siehe endbewertung.js.
-// Liefert ALLE Mitglieder einer Gruppe, die schon einmal die Bilderkennung
-// durchlaufen haben und noch im Meme-Pool sind (status='vorgemerkt', noch
-// nicht abgelegt) ODER schon abgelegt wurden (status='angenommen' - deren
-// Punkte werden bei jedem Durchgang mit neu berechnet, siehe Auftrag TEIL 4,
-// Status/Dateipfad bleiben dabei unberuehrt). suchbegriff kann null sein
-// (Startseite/Aehnliche Pins) - COALESCE gruppiert diese trotzdem stabil
-// zusammen statt sie einzeln rauszufiltern.
+// Seit Schritt 1.4 UNBENUTZT (endbewertung.js bewertet jeden Pin direkt
+// anhand seiner eigenen Herzzahl+Sprache, keine Gruppen/Rang-Neuberechnung
+// mehr noetig) - bleibt stehen fuer eine evtl. spaetere Wiederverwendung,
+// wird aber von keinem aktuellen Code mehr aufgerufen. Alte Beschreibung:
+// Gruppierung war suchbegriff+sprache_im_bild UEBER ALLE Laeufe hinweg
+// (nicht pro einzelner lauf_id) - liefert ALLE Mitglieder einer Gruppe, die
+// schon einmal die Bilderkennung durchlaufen haben und noch im Meme-Pool
+// sind (status='vorgemerkt') ODER schon abgelegt wurden (status=
+// 'angenommen'). suchbegriff kann null sein (Startseite/Aehnliche Pins) -
+// COALESCE gruppiert diese trotzdem stabil zusammen statt sie einzeln
+// rauszufiltern.
 function pinsGruppeFuerEndbewertung(db, suchbegriff, sprache) {
   return db.prepare(`
     SELECT * FROM pins
@@ -794,4 +810,5 @@ module.exports = {
   manuellenStartZuruecksetzen,
   istManuellerStartAngefordert,
   istHeutigerSammlerLaufSchonGestartet,
+  spracheImBildKorrigieren,
 };

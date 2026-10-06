@@ -18,7 +18,7 @@
 const fs = require('fs');
 const path = require('path');
 const dbMod = require('./src/db');
-const { bildKlassifizieren, sollVerworfenWerden, spracheAkzeptiert, istVideobild } = require('./src/klassifizierung');
+const { bildKlassifizieren, sollVerworfenWerden, spracheAkzeptiert } = require('./src/klassifizierung');
 const { endbewertungDurchfuehren, ablageDurchfuehren } = require('./src/endbewertung');
 const { log, fehler } = require('./src/logger');
 
@@ -68,13 +68,15 @@ function warte(ms) {
 async function einBildVerarbeiten(conn, pin, apiKey, log) {
   try {
     const tags = await bildKlassifizieren(pin.dateipfad, apiKey);
-    // Drei unabhaengige Aussortier-Stufen, in dieser Reihenfolge (erste
-    // zutreffende gewinnt): kein_meme (Teil 2 Grundregeln) -> videobild
-    // (TEIL 1b: Standbild aus einem Video, per Wasserzeichen/Bedien-
-    // element erkannt) -> falsche_sprache (Teil 2 Sprachfilter).
+    // Schritt 1.3: nur noch ZWEI harte Aussortier-Stufen (erste zutreffende
+    // gewinnt): kein_meme (Teil 2 Grundregeln: kein Meme/zu unsicher/NSFW)
+    // -> falsche_sprache (Teil 2 Sprachfilter). Video-Standbild/echte
+    // Personen/nicht uebersetzbar sind keine eigenen Status mehr, sondern
+    // weiche Markierungen (siehe klassifizierung.js: weicheMarkierungen) -
+    // die Pins laufen als 'vorgemerkt' normal weiter, bekommen aber in der
+    // Endbewertung einen Stufen-Abzug statt ausgeschlossen zu werden.
     let status;
     if (sollVerworfenWerden(tags, einstellungen)) status = 'kein_meme';
-    else if (istVideobild(tags, einstellungen)) status = 'videobild';
     else if (!spracheAkzeptiert(tags.sprache_im_bild, einstellungen)) status = 'falsche_sprache';
     else status = 'vorgemerkt';
     dbMod.visionErgebnisSpeichern(conn, pin.pin_id, tags, status);

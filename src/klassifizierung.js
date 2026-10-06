@@ -96,14 +96,34 @@ async function bildKlassifizieren(dateiPfad, apiKey) {
   }
 }
 
-// Teil 2: true = verwerfen (status=kein_meme), false = behalten.
+// Teil 2 (Schritt 1.3 verschaerft, Nutzer-Vorgabe: "hart raus nur noch
+// Werbung/kein Meme/eindeutig NSFW/exaktes Duplikat/bereits verwendet"):
+// true = verwerfen (status=kein_meme), false = behalten. Werbung/Duplikat/
+// bereits-verwendet werden an anderer Stelle geprueft (mitschnitt.js/db.js
+// bzw. bild.js - Pins mit diesen Eigenschaften kommen hier gar nicht erst
+// an). echte_personen und witz_uebersetzbar sind NICHT mehr hart - siehe
+// weicheMarkierungen() unten.
 function sollVerworfenWerden(tags, einstellungen) {
   if (!tags.ist_meme) return true;
   if (tags.meme_sicherheit < einstellungen.memeSicherheitSchwelle) return true;
-  if (tags.echte_personen) return true;
   if (tags.anstoessig) return true;
-  if (!tags.witz_uebersetzbar) return true;
   return false;
+}
+
+// Schritt 1.3 (Nutzer-Vorgabe): "Alles andere (echte Personen, Video-
+// Standbild, nicht uebersetzbar, wenig Herzen) nur markieren und weiter
+// hinten einsortieren" - wenig Herzen steckt bereits direkt in der
+// Herzen-Stufe (siehe endbewertung.js), diese drei hier sind die
+// zusaetzlichen weichen Markierungen. Funktioniert sowohl mit dem frischen
+// Bilderkennungs-Objekt (vision.js, direkt nach dem API-Aufruf, Felder sind
+// bool) als auch mit einer DB-Zeile (endbewertung.js, Felder sind 0/1) -
+// beide sind hier gleich "falsy"/"truthy".
+function weicheMarkierungen(tags) {
+  const markierungen = [];
+  if (tags.echte_personen) markierungen.push('echte_personen');
+  if (!tags.witz_uebersetzbar) markierungen.push('nicht_uebersetzbar');
+  if (tags.hat_wasserzeichen || tags.wirkt_wie_videobild) markierungen.push('videobild');
+  return markierungen;
 }
 
 // Teil 2 (Sprachfilter): nur de/en werden angenommen - der Kanal ist
@@ -117,14 +137,16 @@ function spracheAkzeptiert(sprache, einstellungen) {
   return false;
 }
 
-// TEIL 1b: Standbilder aus Videos (TikTok/Instagram/Snapchat/YouTube-
-// Wasserzeichen ODER erkennbare Video-Bedienelemente/Untertitel-Einblendung)
-// koennen vom Datenfilter (nur Pinterest-Rohdaten, siehe mitschnitt.js)
-// nicht erkannt werden - nur die Bilderkennung sieht das tatsaechliche
-// Bild. Ueber einstellungen.videobildErkennungAktiv abschaltbar.
+// TEIL 1b, seit Schritt 1.3 UNBENUTZT: Video-Standbild ist kein harter
+// Ausschluss mehr, sondern Teil von weicheMarkierungen() oben (dieselbe
+// Bedingung: hat_wasserzeichen || wirkt_wie_videobild). Bleibt stehen, wird
+// aber von vision.js nicht mehr aufgerufen - einstellungen.
+// videobildErkennungAktiv bleibt deshalb ebenfalls nur zur Referenz stehen.
 function istVideobild(tags, einstellungen) {
   if (einstellungen.videobildErkennungAktiv === false) return false;
   return !!(tags.hat_wasserzeichen || tags.wirkt_wie_videobild);
 }
 
-module.exports = { bildKlassifizieren, sollVerworfenWerden, spracheAkzeptiert, istVideobild, VISION_MODELL };
+module.exports = {
+  bildKlassifizieren, sollVerworfenWerden, spracheAkzeptiert, weicheMarkierungen, istVideobild, VISION_MODELL,
+};

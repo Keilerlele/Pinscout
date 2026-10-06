@@ -14,7 +14,11 @@ const { merken, entfernen } = require('./src/board');
 const { pinDetailUrl, begriffEntpacken } = require('./src/quellen');
 const { log, fehler } = require('./src/logger');
 
+const { stufeFuerHerzen } = require('./src/endbewertung');
+const { weicheMarkierungen } = require('./src/klassifizierung');
+
 const einstellungen = require('./config/einstellungen.json');
+const rangPunkteConfig = require('./config/rang_punkte.json');
 
 const EINSTELLUNGEN_PFAD = path.join(__dirname, 'config', 'einstellungen.json');
 const BEGRIFFE_PFAD = path.join(__dirname, 'config', 'begriffe.json');
@@ -383,34 +387,55 @@ app.post('/api/meme/:id/schon-verwendet', (req, res) => {
   res.json({ ok: true });
 });
 
-// Stern: braucht eine echte, eingeloggte Pinterest-Seite - wird NICHT beim
-// Serverstart, sondern erst beim ersten Stern-Klick gestartet (eigener,
-// von Sammler/Vision komplett unabhaengiger Playwright-Browser). Schlaegt
+// Stern: braucht eine echte, eingeloggte Pinterest-Seite (eigener, von
+// Sammler/Vision komplett unabhaengiger Playwright-Browser). Schlaegt
 // merken()/entfernen() fehl, wird stern NICHT gesetzt (siehe Auftrag).
-let sternBrowserPromise = null;
-function sternBrowserHolen() {
-  if (!sternBrowserPromise) {
-    sternBrowserPromise = browserStarten().catch((e) => {
-      sternBrowserPromise = null; // naechster Versuch darf es erneut probieren
-      throw e;
-    });
-  }
-  return sternBrowserPromise;
-}
-
+//
+// Schritt 1.2 (Nutzer-Vorgabe): "Auch der Board-Browser in pinscout-web wird
+// nach Benutzung geschlossen." Fruehere Version hielt den Browser als
+// langlebigen Singleton offen (ein Playwright-Chromium-Prozess dauerhaft im
+// Hintergrund, auch wenn der letzte Stern-Klick Stunden zurueckliegt) - jetzt
+// wird pro Klick ein frischer Browser geoeffnet und in jedem Fall (auch bei
+// Fehler) sofort danach wieder komplett geschlossen. Etwas langsamer bei
+// mehreren Klicks hintereinander, aber kein dauerhafter Ressourcenverbrauch.
 app.post('/api/meme/:id/stern', async (req, res) => {
   const pinId = req.params.id;
   const wert = !!req.body.wert;
+  let browser;
   try {
-    const { page } = await sternBrowserHolen();
-    if (wert) await merken(page, pinId, einstellungen);
-    else await entfernen(page, pinId, einstellungen);
+    const geoeffnet = await browserStarten();
+    browser = geoeffnet.browser;
+    if (wert) await merken(geoeffnet.page, pinId, einstellungen);
+    else await entfernen(geoeffnet.page, pinId, einstellungen);
     dbMod.memeSternSetzen(conn, pinId, wert);
     res.json({ ok: true });
   } catch (e) {
     fehler(`Stern fuer Pin ${pinId} fehlgeschlagen: ${e.message}`);
     res.status(500).json({ ok: false, fehler: e.message });
+  } finally {
+    if (browser) await browser.close();
   }
+});
+
+// Schritt 1.4: Sprach-Korrektur-Button in der Durchsicht - setzt
+// sprache_im_bild und berechnet die Stufe SOFORT mit derselben Formel wie
+// die Endbewertung (stufeFuerHerzen + Abzug fuer weiche Markierungen) neu,
+// damit die Durchsicht ohne Warten auf den naechsten Vision-Zyklus die neue
+// Stufe zeigt.
+app.post('/api/meme/:id/sprache', (req, res) => {
+  const pinId = req.params.id;
+  const neueSprache = req.body?.sprache;
+  if (!['de', 'en'].includes(neueSprache)) {
+    return res.status(400).json({ ok: false, fehler: 'sprache muss "de" oder "en" sein.' });
+  }
+  const pin = dbMod.pinHolen(conn, pinId);
+  if (!pin) return res.status(404).json({ ok: false, fehler: 'Pin nicht gefunden.' });
+  dbMod.spracheImBildKorrigieren(conn, pinId, neueSprache);
+  const rohStufe = stufeFuerHerzen(pin.herzen, neueSprache, rangPunkteConfig);
+  const abzug = weicheMarkierungen(pin).length;
+  const stufe = Math.max(1, rohStufe - abzug);
+  dbMod.endbewertungErgebnisSetzen(conn, pinId, { rang: null, punkte: stufe, punkteVorlaeufig: false });
+  res.json({ ok: true, sprache: neueSprache, punkte: stufe });
 });
 
 // ============================================================

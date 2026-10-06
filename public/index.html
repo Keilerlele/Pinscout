@@ -209,6 +209,7 @@
         <button data-akt="aussortiert" title="Aussortiert (A)">✕ Raus</button>
         <button data-akt="schon_verwendet" title="Schon verwendet (B)">↺ Schon verwendet</button>
         <button data-akt="stern" id="lb_stern" title="Stern (S)">★ Stern</button>
+        <button data-akt="sprache" id="lb_sprache" title="Erkannte Sprache korrigieren - Stufe wird sofort neu berechnet">🌐 Sprache: <span id="lb_sprache_text">?</span></button>
         <button data-akt="kopieren" title="Kopieren (C)">⧉ Kopieren</button>
         <a id="lb_original" href="#" target="_blank" rel="noopener">Original ↗</a>
       </div>
@@ -537,6 +538,27 @@ async function aktionStern(meme) {
   }
 }
 
+// Schritt 1.4: Sprach-Korrektur-Button - togglet einfach zwischen de/en (die
+// Bilderkennung liefert ohnehin nur de/en/andere/keine, "andere"/"keine"
+// werden hier wie der Server (stufeFuerHerzen) auf "de" abgebildet, ein
+// Klick korrigiert dann direkt auf das jeweils andere Ziel). Der Server
+// berechnet die Stufe sofort neu und liefert sie zurueck - kein Warten auf
+// den naechsten Vision-Zyklus.
+async function aktionSprache(meme) {
+  const neueSprache = meme.sprache_im_bild === 'en' ? 'de' : 'en';
+  try {
+    const antwort = await apiPost(`/api/meme/${encodeURIComponent(meme.pin_id)}/sprache`, { sprache: neueSprache });
+    meme.sprache_im_bild = antwort.sprache;
+    meme.punkte = antwort.punkte;
+    meme.punkte_vorlaeufig = false;
+    const badge = document.querySelector(`.kachel[data-pin="${meme.pin_id}"] .badge.punkte`);
+    if (badge) badge.textContent = `${meme.punkte} Pkt`;
+    const spracheAnzeige = document.querySelector(`.kachel[data-pin="${meme.pin_id}"] .kachel-info span:nth-child(2)`);
+    if (spracheAnzeige) spracheAnzeige.textContent = meme.sprache_im_bild;
+    toastZeigen(`Sprache korrigiert: ${meme.sprache_im_bild} - neue Stufe: ${meme.punkte}`, () => {});
+  } catch (e) { alert('Fehler: ' + e.message); }
+}
+
 // Punkt 6: navigator.clipboard existiert nur in sicherem Kontext (HTTPS/
 // localhost) - ueber reine HTTP-IP ist es schlicht undefined, der Browser
 // blockiert den Zugriff komplett. Ausweichweg statt Fehlermeldung: Bild in
@@ -699,6 +721,7 @@ function lightboxRendern() {
   document.getElementById('lb_bild').src = m.bild_url;
   document.getElementById('lb_original').href = m.pinterest_url;
   document.getElementById('lb_stern').classList.toggle('on', !!m.stern);
+  document.getElementById('lb_sprache_text').textContent = m.sprache_im_bild || '?';
   document.getElementById('lb_details').innerHTML = `
     <dt>Punkte</dt><dd>${m.punkte ?? '?'}${m.punkte_vorlaeufig ? ' (vorläufig)' : ''}</dd>
     <dt>Herzen</dt><dd>♥ ${m.herzen ?? '?'}</dd>
@@ -748,6 +771,7 @@ document.querySelector('.lb-aktionen').addEventListener('click', (e) => {
   else if (btn.dataset.akt === 'aussortiert') lightboxAktionUndWeiter(aktionAussortiert, meme);
   else if (btn.dataset.akt === 'schon_verwendet') lightboxAktionUndWeiter(aktionSchonVerwendet, meme);
   else if (btn.dataset.akt === 'stern') lightboxAktionUndWeiter(aktionStern, meme);
+  else if (btn.dataset.akt === 'sprache') { aktionSprache(meme).then(() => lightboxRendern()); }
   else if (btn.dataset.akt === 'kopieren') aktionKopieren(meme);
 });
 

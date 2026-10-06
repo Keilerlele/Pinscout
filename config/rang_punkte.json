@@ -1,11 +1,21 @@
 {
-  "_hinweis": "Teil 3 (Endbewertung, vision.js): innerhalb einer lauf_id+sprache_im_bild-Gruppe nach Herzen sortieren, dann nach Rang-Prozent von oben die erste zutreffende Zeile nehmen. Aufsteigend nach biszuProzent sortiert - NICHT vertauschen.",
-  "stufen": [
-    { "biszuProzent": 4, "punkte": 10 },
-    { "biszuProzent": 10, "punkte": 9 },
-    { "biszuProzent": 20, "punkte": 8 },
-    { "biszuProzent": 35, "punkte": 7 },
-    { "biszuProzent": 55, "punkte": 6 },
-    { "biszuProzent": 100, "punkte": 5 }
-  ]
+  "_hinweis": "Schritt 1.4: absolute Herzen-Schwellen je erkannter Bildsprache (sprache_im_bild aus der Bilderkennung, NICHT sprache_begriff). Stufen 5-10 je Sprache absteigend nach minHerzen sortiert - erste Zeile von oben, deren Schwelle erreicht wird, gewinnt (siehe endbewertung.js: stufeFuerHerzen). NICHT vertauschen. Unter der niedrigsten Schwelle (Stufe 5): Stufen 1-4 gleichmaessig gestaffelt (niedrigste Schwelle / 4 = Bandbreite). sprache_im_bild 'keine' oder jede andere unerwartete Sprache faellt auf 'de' zurueck (gleiche Konvention wie vorher in pipeline.js: punkteBerechnen).",
+  "sprachen": {
+    "de": [
+      { "minHerzen": 1500, "stufe": 10 },
+      { "minHerzen": 900, "stufe": 9 },
+      { "minHerzen": 700, "stufe": 8 },
+      { "minHerzen": 450, "stufe": 7 },
+      { "minHerzen": 350, "stufe": 6 },
+      { "minHerzen": 250, "stufe": 5 }
+    ],
+    "en": [
+      { "minHerzen": 20000, "stufe": 10 },
+      { "minHerzen": 10000, "stufe": 9 },
+      { "minHerzen": 8000, "stufe": 8 },
+      { "minHerzen": 5000, "stufe": 7 },
+      { "minHerzen": 2000, "stufe": 6 },
+      { "minHerzen": 1000, "stufe": 5 }
+    ]
+  }
 }
