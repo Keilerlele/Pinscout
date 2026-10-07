@@ -49,11 +49,13 @@ const MEMETOOL_URL = process.env.MEMETOOL_URL || 'http://127.0.0.1:8080';
 // Memecutter oeffnen"). MEMETOOL_URL (oben) ist nur server-intern
 // (127.0.0.1) erreichbar und fuer einen Link im Browser nutzlos - der
 // oeffentliche Memecutter-Tunnel ist ein cloudflared QUICK TUNNEL ohne
-// feste Adresse (wechselt bei jedem Neustart, siehe memetool CLAUDE.md) und
-// kann deshalb hier nicht automatisch ermittelt werden. Bleibt der Link
-// unkonfiguriert (.env: MEMETOOL_PUBLIC_URL), zeigt der Hinweis nur den
-// Slot-Namen als Text, wie bisher.
-const MEMETOOL_PUBLIC_URL = process.env.MEMETOOL_PUBLIC_URL || null;
+// feste Adresse (wechselt bei jedem Neustart, siehe memetool CLAUDE.md).
+// Deshalb NICHT fest in .env eingetragen, sondern bei jedem Zuordnen frisch
+// aus dem mc-tunnel-pm2-Log gelesen (siehe src/memecutterTunnel.js, gleiche
+// Methode wie /root/tunnel-urls.sh) - eine Aenderung wirkt sich sofort aus.
+// Liefert das keine Adresse (Tunnel down/Log fehlt), zeigt der Hinweis nur
+// den Slot-Namen als Text, wie bisher.
+const { memecutterTunnelUrlErmitteln } = require('./src/memecutterTunnel');
 function memetoolAuthHeader() {
   return 'Basic ' + Buffer.from(`${process.env.MEMETOOL_WEB_USER}:${process.env.MEMETOOL_WEB_PASS}`).toString('base64');
 }
@@ -568,7 +570,8 @@ app.post('/api/meme/:id/zuordnen', async (req, res) => {
     const d = await r.json().catch(() => ({}));
     if (!r.ok || !d.ok) throw new Error(d.error || d.fehler || `HTTP ${r.status}`);
     dbMod.memeVerwendetSetzen(conn, pinId, true);
-    const memecutterLink = MEMETOOL_PUBLIC_URL ? `${MEMETOOL_PUBLIC_URL.replace(/\/$/, '')}/memecutter_40.html?slot=${encodeURIComponent(d.slotId)}` : null;
+    const tunnelUrl = memecutterTunnelUrlErmitteln();
+    const memecutterLink = tunnelUrl ? `${tunnelUrl}/memecutter_40.html?slot=${encodeURIComponent(d.slotId)}` : null;
     res.json({ ok: true, memeId: d.memeId, slotId: d.slotId, slot: d.slot, memecutterLink });
   } catch (e) {
     fehler(`Zuordnen fuer Pin ${pinId} fehlgeschlagen: ${e.message}`);
