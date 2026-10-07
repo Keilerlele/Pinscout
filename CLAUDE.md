@@ -162,11 +162,17 @@ Seitenaufruf-Resttageslimit, Sperrstatus und Anzahl "Sprache pruefen" in
 einer Zeile. Filterleiste hat zusaetzlich `#f_sprache_pruefen` (nur Pins mit
 `sprache_pruefen=1`). Nach erfolgreichem Zuordnen zeigt der Erfolgshinweis
 einen Link "im Memecutter öffnen" (`toastZeigen()`'s neuer optionaler
-dritter Parameter fuer vertrauenswuerdiges HTML) - NUR wenn `.env:
-MEMETOOL_PUBLIC_URL` gesetzt ist (der oeffentliche Memecutter-Tunnel ist ein
-cloudflared Quick-Tunnel ohne feste Adresse, daher keine automatische
-Ermittlung). Der Link oeffnet memecutter_40.html mit `?slot=<id>`, was den
-Ziel-Slot dort automatisch aufklappt und ins Blickfeld scrollt.
+dritter Parameter fuer vertrauenswuerdiges HTML). Die Tunnel-Adresse wird
+dafuer NICHT fest konfiguriert, sondern bei jedem Zuordnen frisch aus
+`/root/.pm2/logs/mc-tunnel-error.log` gelesen (`src/
+memecutterTunnel.js: memecutterTunnelUrlErmitteln()`, dieselbe Methode wie
+`/root/tunnel-urls.sh`) - der oeffentliche Memecutter-Tunnel ist ein
+cloudflared Quick Tunnel ohne feste Adresse (neue Zufalls-URL bei jedem
+Neustart), eine feste `.env`-Variable wuerde also nach jedem
+Tunnel-Neustart veralten. Liefert das Log keine Adresse (Tunnel down),
+zeigt der Hinweis nur den Slot-Namen als Text. Der Link oeffnet
+memecutter_40.html mit `?slot=<id>`, was den Ziel-Slot dort automatisch
+aufklappt und ins Blickfeld scrollt.
 
 ## Schritt 2 (Zuordnen -> Memecutter-Import) und Schritt 3 (Lernen)
 
@@ -206,21 +212,29 @@ Ziel-Slot dort automatisch aufklappt und ins Blickfeld scrollt.
   gesetzt (siehe Feste Regeln #5, laeuft am 2026-10-07 ca. 16:52 UTC ab),
   da auch der WOCHENLANGE alte Absturz-Kreislauf (vor Schritt 1.1, ca.
   1x/Sekunde) als Hauptursache infrage kommt. `pinscout`/`pinscout-vision`
-  bleiben gestoppt, bis der Nutzer das OK fuer einen neuen echten Testlauf
-  gibt (danach: Schritt 1.5 mit ca. 10 Memes nachholen - war wegen des
-  429-Vorfalls noch nicht erfolgreich abgeschlossen). Schritt 3.1
-  (geheimes Board, `geheimesBoardId` noch nicht gesetzt) wartet ebenfalls
-  auf das Nutzer-OK, bevor der erste echte Pinterest-Schreibzugriff
-  stattfindet. Sperre laeuft am 2026-10-07 ca. 16:52 UTC ab.
+  bleiben bis dahin gestoppt.
+  **Nutzer-Vorgabe fuer den ersten Lauf danach (2026-10-07):** GENAU EIN
+  Lauf, Ziel 10 Memes, mit allen Schutzmechanismen (Feste Regeln #5). Bei
+  erneutem HTTP 429 SOFORT abbrechen, NICHT automatisch wiederholen,
+  dem Nutzer berichten. Danach, wenn der Testlauf sauber war: Ziel wieder
+  auf 60 setzen und das Ergebnis kategorisiert berichten (gesehen/
+  Werbung/kein Meme/NSFW/Duplikat/durchgekommen, mit Stufen und erkannter
+  Sprache je durchgekommenem Pin). Der automatische 6-Uhr-Tageslauf wird
+  erst aktiviert, wenn dieser Testlauf sauber lief - nicht vorher.
+  Schritt 3.1 (geheimes Board, `geheimesBoardId` noch nicht gesetzt)
+  wartet weiterhin auf gesondertes Nutzer-OK, bevor der erste echte
+  Pinterest-Schreibzugriff stattfindet (unabhaengig vom Testlauf oben).
 - **HEIF/AVIF-Fix ist seit B2 (Commit `f797c58`) vorhanden** (siehe "Feste
   Regeln" #7), aber die elf seit laengerem auf `status='wird_geladen'`
-  feststeckenden Pins wurden noch NICHT damit nachverarbeitet - absichtlich
-  aufgeschoben, da das echte Downloads von `i.pinimg.com`-URLs braeuchte
-  und die 24h-Pause (siehe oben) das bis zu ihrem Ablauf ausschliesst.
+  feststeckenden Pins wurden noch NICHT damit nachverarbeitet.
+  **Nutzer-Entscheidung:** nach Ablauf der Sperre (siehe oben) zusammen mit
+  dem ersten Testlauf erledigen.
 - **B1-Nachbewertung bestehender Pins steht noch aus:** die neue
   deterministische Spracherkennung (siehe "Feste Regeln" #6) kann nur auf
   Pins angewendet werden, die bereits ein `original_text`-Feld haben - das
   gab es vor diesem Umbau nicht, daher hat KEIN bestehender Pin es.
-  Eine Neubewertung "wie viele Pins wechseln die Sprache" braucht ein
-  erneutes Vision-Durchlaufen (= echte API-Kosten) und damit das
-  ausdrueckliche OK des Nutzers, bevor sie angestossen wird.
+  **Nutzer-Entscheidung:** nur Pins neu bewerten, die der Nutzer noch NICHT
+  durchgesehen hat (`status='angenommen' AND verwendet=0 AND
+  aussortiert=0`) - am 2026-10-07 waren das 10 Pins. Vorher Anzahl +
+  geschaetzte Kosten nennen und auf explizites OK warten, bevor der
+  erneute Vision-Durchlauf (= echte API-Kosten) angestossen wird.
