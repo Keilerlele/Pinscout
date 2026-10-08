@@ -526,9 +526,19 @@ async function haupt() {
         : `Tagesplan (${live.sammlerStartUhrzeit})`;
     log(`[start] Trigger: ${grund} - oeffne Browser.`);
 
-    const { browser, page } = await browserStarten({ conn, einstellungen: live });
     let harterStopp = false;
+    let browser = null;
     try {
+      // Notbremse-Vorfall 2026-10-08: browserStarten() faengt selbst den
+      // ERSTEN echten Seitenaufruf ab (Login-Check gegen die echte Startseite,
+      // siehe browser.js) - ein PinterestGesperrtError DORT muss GENAUSO
+      // behandelt werden wie einer aus dem eigentlichen Lauf danach, deshalb
+      // jetzt im selben try/catch (vorher ausserhalb - der Fehler blieb
+      // unabgefangen, der Prozess stuerzte ab, OHNE dass die 24h-Sperre
+      // gesetzt wurde).
+      const gestartet = await browserStarten({ conn, einstellungen: live });
+      browser = gestartet.browser;
+      const page = gestartet.page;
       if (wartenderEintrag) {
         await warteschlangeAbarbeiten(conn, page);
       } else {
@@ -555,8 +565,13 @@ async function haupt() {
         }
       }
     } finally {
-      await browser.close();
-      log('[start] Browser komplett geschlossen.');
+      // browser ist null, wenn schon browserStarten() selbst warf (dort wird
+      // in dem Fall bereits intern geschlossen, siehe browser.js) - nur
+      // schliessen, wenn wir wirklich eins bekommen haben.
+      if (browser) {
+        await browser.close();
+        log('[start] Browser komplett geschlossen.');
+      }
     }
     if (harterStopp) {
       conn.close();

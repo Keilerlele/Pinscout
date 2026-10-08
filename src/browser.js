@@ -141,24 +141,40 @@ function scrollSchrittZaehlen(conn, einstellungen) {
 async function browserStarten({ conn, einstellungen } = {}) {
   const cookies = cookiesLadenUndUmrechnen(COOKIES_PFAD);
   const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({
-    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-    viewport: { width: 1400, height: 1000 },
-  });
-  await context.addCookies(cookies);
+  // Alles ab hier (insbesondere der erste echte Seitenaufruf unten) kann
+  // PinterestGesperrtError werfen - echter Vorfall am 2026-10-08: genau DORT
+  // (nicht erst im eigentlichen Sammel-Lauf) kam ein HTTP 429, der Fehler
+  // verliess browserStarten() unabgefangen, haupt()'s Notbremse-Catch (der
+  // nur warteschlangeAbarbeiten()/startseitenLaufMitZielUndZeitlimit() -
+  // NICHT browserStarten() selbst - umschliesst) griff deshalb NICHT, der
+  // Prozess stuerzte unabgefangen ab (pm2-Neustart) OHNE dass die 24h-Sperre
+  // gesetzt wurde. Jetzt: den schon gestarteten Browser bei JEDEM Fehler
+  // hier sauber schliessen (sonst Leak) und den Fehler unveraendert
+  // weiterwerfen - haupt() faengt PinterestGesperrtError jetzt ebenfalls um
+  // diesen ganzen Aufruf (siehe dort), nicht nur um den Lauf danach.
+  try {
+    const context = await browser.newContext({
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+      viewport: { width: 1400, height: 1000 },
+    });
+    await context.addCookies(cookies);
 
-  const page = await context.newPage();
-  appVersionMitlesen(page);
-  // de.pinterest.com statt www.pinterest.com: der csrftoken-Cookie in
-  // cookies.json ist hostOnly auf "de.pinterest.com" gesetzt (so war die
-  // echte Session beim Export) - auf www.pinterest.com waere er fuer JS
-  // unsichtbar (document.cookie leer), obwohl die httpOnly-Session-Cookies
-  // (Domain .pinterest.com) dort trotzdem den Login durchgehen liessen. Ein
-  // echter Testlauf hat genau das gezeigt.
-  await geheZuUndPruefen(page, 'https://de.pinterest.com/', { conn, einstellungen });
-  console.log('[browser] Anmeldung per Cookies erfolgreich, Pinterest-Startseite geladen.');
+    const page = await context.newPage();
+    appVersionMitlesen(page);
+    // de.pinterest.com statt www.pinterest.com: der csrftoken-Cookie in
+    // cookies.json ist hostOnly auf "de.pinterest.com" gesetzt (so war die
+    // echte Session beim Export) - auf www.pinterest.com waere er fuer JS
+    // unsichtbar (document.cookie leer), obwohl die httpOnly-Session-Cookies
+    // (Domain .pinterest.com) dort trotzdem den Login durchgehen liessen. Ein
+    // echter Testlauf hat genau das gezeigt.
+    await geheZuUndPruefen(page, 'https://de.pinterest.com/', { conn, einstellungen });
+    console.log('[browser] Anmeldung per Cookies erfolgreich, Pinterest-Startseite geladen.');
 
-  return { browser, context, page };
+    return { browser, context, page };
+  } catch (e) {
+    await browser.close().catch(() => {});
+    throw e;
+  }
 }
 
 module.exports = {
