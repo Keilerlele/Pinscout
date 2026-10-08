@@ -119,7 +119,15 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
    `einstellungen.sammlerLeerDurchlaufAbbruch` leeren Durchlaeufen IN FOLGE,
    statt endlos weiterzumachen. Max. 1 Startseiten-Lauf pro Kalendertag
    (Automatik UND manueller Knopf zaehlen zusammen, siehe `db.
-   istHeutigerSammlerLaufSchonGestartet`). **Testen ausschliesslich mit
+   istHeutigerSammlerLaufSchonGestartet`). **`browserStarten()` (browser.js)
+   faengt JEDEN eigenen Fehler (inkl. des ersten Login-Check-Seitenaufrufs)
+   selbst ab, schliesst den Browser und wirft weiter** - `haupt()` (index.js)
+   umschliesst den `browserStarten()`-Aufruf im SELBEN try/catch wie den
+   eigentlichen Lauf danach. Grund (echter Vorfall 2026-10-08): vorher lag
+   `browserStarten()` AUSSERHALB des Notbremse-try/catch - ein 429 GENAU dort
+   (statistisch der wahrscheinlichste Ort kurz nach Ablauf einer Sperre)
+   blieb unabgefangen, stuerzte den ganzen Prozess ab (pm2-Neustart) OHNE
+   dass die 24h-Sperre gesetzt wurde. **Testen ausschliesslich mit
    Mocks/simulierten Antworten (siehe Git-Historie fuer das Testskript),
    NIE gegen die echte Pinterest-Seite.**
 6. **Sprache wird NIE von der Bilderkennungs-KI selbst geschaetzt**
@@ -145,6 +153,22 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
    sharp-libvips-*` bringt ein komplett statisch gebundenes libvips/libheif
    mit, voellig unabhaengig von system-installierten Paketen (`apt install
    libheif-plugin-libde265` hat nachweislich KEINEN Effekt auf sharp).
+8. **`pm2 stop`/`restart pinscout` stoppt NUR den von pm2 selbst gestarteten
+   Prozess - ein anderweitig (z.B. per `nohup`/direktem `node index.js &`
+   in einer inzwischen geschlossenen Shell) gestarteter, verwaister
+   `node index.js`-Prozess UEBERLEBT das unbemerkt.** Echter Vorfall
+   (2026-10-08): ein solcher Waisen-Prozess lief seit dem Original-429-
+   Vorfall vom 2026-10-06 zwei Tage lang durchgehend weiter, unabhaengig
+   von jedem `pm2 stop`, und fuhr unsupervised einen kompletten
+   180-Minuten-Tagesplan-Lauf (449 Durchlaeufe, siehe "Offene Punkte").
+   **Nach JEDEM `pm2 stop pinscout` zur Sicherheit pruefen:**
+   `ps -eo pid,ppid,lstart,cmd | grep "node index.js"` - darf NUR Zeilen mit
+   `PPID` = der echten pm2-Daemon-PID zeigen (siehe `ps -eo pid,ppid,cmd |
+   grep "God Daemon"` oder einfach: die pm2-gelistete PID muss mit der
+   einzigen gefundenen PID uebereinstimmen). Eine zusaetzliche Zeile mit
+   `PPID 1` (verwaist) oder einer anderen PPID ist ein derartiger
+   Waisen-Prozess und muss separat beendet werden (`kill`), `pm2 stop`
+   erreicht ihn nicht.
 
 ## Weboberflaeche (`public/index.html`)
 
@@ -203,32 +227,43 @@ aufklappt und ins Blickfeld scrollt.
 - `webPasswort` steht im Klartext in `config/einstellungen.json`, nicht in
   `.env` (inkonsistent zur sonstigen `.env`-Konvention in diesem/im
   memetool-Projekt).
-- **2026-10-06, HTTP-429-Vorfall:** ein Bug im frisch gebauten Tagesplan-Loop
-  (Schritt 1.2) loeste bei 0 gefundenen Pins SOFORT den naechsten Durchlauf
-  aus - 26 Seitenaufrufe in 16 Minuten, Pinterest antwortete danach mit HTTP
-  429 (leere Seite). Nutzer-Einschaetzung: Pinterest funktioniert von zu
-  Hause mit demselben Konto normal weiter, wahrscheinlich nur die Server-IP
-  gedrosselt, nicht das Konto gesperrt - trotzdem vorsorglich eine 24h-Pause
-  gesetzt (siehe Feste Regeln #5, laeuft am 2026-10-07 ca. 16:52 UTC ab),
-  da auch der WOCHENLANGE alte Absturz-Kreislauf (vor Schritt 1.1, ca.
-  1x/Sekunde) als Hauptursache infrage kommt. `pinscout`/`pinscout-vision`
-  bleiben bis dahin gestoppt.
-  **Nutzer-Vorgabe fuer den ersten Lauf danach (2026-10-07):** GENAU EIN
-  Lauf, Ziel 10 Memes, mit allen Schutzmechanismen (Feste Regeln #5). Bei
-  erneutem HTTP 429 SOFORT abbrechen, NICHT automatisch wiederholen,
-  dem Nutzer berichten. Danach, wenn der Testlauf sauber war: Ziel wieder
-  auf 60 setzen und das Ergebnis kategorisiert berichten (gesehen/
-  Werbung/kein Meme/NSFW/Duplikat/durchgekommen, mit Stufen und erkannter
-  Sprache je durchgekommenem Pin). Der automatische 6-Uhr-Tageslauf wird
-  erst aktiviert, wenn dieser Testlauf sauber lief - nicht vorher.
-  Schritt 3.1 (geheimes Board, `geheimesBoardId` noch nicht gesetzt)
-  wartet weiterhin auf gesondertes Nutzer-OK, bevor der erste echte
-  Pinterest-Schreibzugriff stattfindet (unabhaengig vom Testlauf oben).
-- **HEIF/AVIF-Fix ist seit B2 (Commit `f797c58`) vorhanden** (siehe "Feste
-  Regeln" #7), aber die elf seit laengerem auf `status='wird_geladen'`
-  feststeckenden Pins wurden noch NICHT damit nachverarbeitet.
-  **Nutzer-Entscheidung:** nach Ablauf der Sperre (siehe oben) zusammen mit
-  dem ersten Testlauf erledigen.
+- **2026-10-06, HTTP-429-Vorfall (Original):** ein Bug im frisch gebauten
+  Tagesplan-Loop (Schritt 1.2) loeste bei 0 gefundenen Pins SOFORT den
+  naechsten Durchlauf aus - 26 Seitenaufrufe in 16 Minuten, Pinterest
+  antwortete danach mit HTTP 429. 24h-Pause gesetzt, Fix fuer den Loop selbst
+  (Backoff/Abbruch-nach-3-leer) war schon vorher eingebaut gewesen und
+  wirkte seitdem korrekt.
+- **2026-10-08: zweiter echter HTTP-429-Vorfall + zwei zusaetzliche Bugs
+  dabei gefunden, alle behoben:**
+  1. Ein **verwaister, nicht-pm2-verwalteter `index.js`-Prozess** (seit dem
+     Original-Vorfall vom 6.10. durchgehend gelaufen) fuhr unbemerkt
+     06:00-09:00 UTC einen kompletten 180-Minuten-Tagesplan-Lauf
+     (449 Durchlaeufe, 0 echte Seitenaufrufe/Pins - vermutlich kaputte
+     Browser-Sessions nach 2 Tagen Dauerbetrieb, kein Schaden). Prozess
+     beendet, siehe "Feste Regeln" #8 fuer die neue Pruef-Routine nach
+     jedem `pm2 stop`.
+  2. Der danach folgende, diesmal wirklich beaufsichtigte Testlauf bekam
+     SOFORT wieder einen echten HTTP 429 - aber **die automatische 24h-
+     Sperre griff nicht** (Bug in `browserStarten()`/`haupt()`, siehe
+     "Feste Regeln" #5, behoben in Commit `4c746d7`). Sperre wurde manuell
+     gesetzt (bis 2026-10-09 ca. 17:47 UTC).
+  3. Zwei weitere verwaiste `warteschlange`-Eintraege (Sept. 14/28, Status
+     noch `'laeuft'`) haetten bei einem Neustart sofort einen echten
+     Such-Lauf ausgeloest (`warteschlangeNaechsterWartenderEintrag`
+     bevorzugt `'laeuft'`-Eintraege) - geschlossen.
+  **Status:** `pinscout` gestoppt, `quelleStartseiteAktiv` bewusst auf
+  `false` (verhindert den automatischen 6-Uhr-Trigger) bis zum naechsten,
+  vom Nutzer freigegebenen Testversuch NACH Ablauf dieser zweiten Sperre.
+  `sammlerZielMemesProTag` bleibt bei 10 (Testwert, noch nicht auf 60
+  zurueckgesetzt - der Testlauf war ja nicht sauber). Automatischer
+  6-Uhr-Tageslauf bleibt deaktiviert, bis ein Testlauf wirklich ohne 429
+  durchlief. Schritt 3.1 (geheimes Board) wartet weiterhin separat auf
+  Nutzer-OK.
+- **HEIF/AVIF-Fix (B2, Commit `f797c58`): die 11 feststeckenden Pins sind
+  erledigt** - automatisch am 2026-10-07 beim ersten `pm2 restart pinscout`
+  nachverarbeitet (`unterbrocheneDownloadsFortsetzen()` laeuft bei jedem
+  Start). Alle 11 erfolgreich (0 weiterhin fehlgeschlagen), 3 davon kamen
+  bis `status='angenommen'` durch die volle Vision-Pipeline.
 - **B1-Nachbewertung bestehender Pins steht noch aus:** die neue
   deterministische Spracherkennung (siehe "Feste Regeln" #6) kann nur auf
   Pins angewendet werden, die bereits ein `original_text`-Feld haben - das
