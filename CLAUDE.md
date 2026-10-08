@@ -224,6 +224,27 @@ aufklappt und ins Blickfeld scrollt.
 
 ## Offene Punkte
 
+- **2026-10-08, Nutzer-Entscheidung: vorerst KEINE Pinterest-Anfragen mehr
+  vom Server** (Sammeln soll auf den eigenen PC des Nutzers verlegt werden,
+  Details folgen). Umgesetzt ueber `db.pinterestSperren()` mit 365 Tagen
+  statt der sonst ueblichen 24h (kein eigener neuer Schalter - die
+  bestehende Notbremse deckt bereits JEDEN echten Pinterest-Zugriff ab,
+  siehe Audit unten). Aufheben NUR auf expliziten Nutzer-Wunsch
+  (`dbMod.pinterestEntsperren()`). `pinscout` bleibt gestoppt,
+  `quelleStartseiteAktiv=false` bleibt zusaetzlich (Automatik-Trigger
+  bleibt aus, falls der Prozess je wieder laeuft). `pinscout-web`,
+  `pinscout-vision` laufen normal weiter (Bilderkennung, Durchsicht,
+  Zuordnen) - diese beiden stellen nachweislich NIE eine echte
+  Pinterest-Anfrage (Audit 2026-10-08: einziger `page.goto()` im ganzen
+  Projekt ist `browser.js: geheZuUndPruefen()`, einziger Bild-Download
+  `src/bild.js: bildHerunterladenUndHashen()` - NUR von `index.js`
+  aufgerufen; `web.js`s `/api/meme/:id/stern`-Button [Board-Merken] ruft
+  ebenfalls `browserStarten()` auf und war die einzige Luecke, die nach
+  Ablauf der vorherigen 24h-Sperre wieder einen echten Request ausgeloest
+  haette - durch die lange Sperre jetzt ebenfalls abgedeckt). Kein
+  System-Cron/systemd-Timer im Projekt verdrahtet (geprueft:
+  `crontab -l`, `/etc/cron.*`, `systemctl list-timers` - nur
+  Standard-Ubuntu-Wartungsjobs, nichts projektbezogenes).
 - `webPasswort` steht im Klartext in `config/einstellungen.json`, nicht in
   `.env` (inkonsistent zur sonstigen `.env`-Konvention in diesem/im
   memetool-Projekt).
