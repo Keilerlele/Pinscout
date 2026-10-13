@@ -604,6 +604,13 @@ async function haupt() {
     // genau ein Lauf pro Klick, ein zweiter Klick waehrend des Laufs wird
     // dadurch nicht ignoriert, loest aber auch keinen dritten Lauf aus.
     if (manuellAngefordert) dbMod.manuellenStartZuruecksetzen(conn);
+    // Marker SOFORT setzen (vor browserStarten/dem eigentlichen Lauf) -
+    // echter Vorfall 2026-10-13: ohne diesen Marker (bzw. mit der alten,
+    // kaputten quelle='startseite'-Ableitung) loeste dieser Trigger sich
+    // nach dem Leerlaufen von Warteschlange+Liste SOFORT erneut aus (kein
+    // 30s-Leerlauf-Pfad, da grosserLaufTrigger genommen wurde) - ein
+    // Hochfrequenz-Browser-Start/Stop-Loop ohne jede Pause.
+    if (grosserLaufTrigger) dbMod.grosserLaufHeuteSetzen(conn);
 
     const grund = grosserLaufTrigger
       ? (manuellAngefordert ? 'manueller Start ueber die Web-UI' : `Tagesplan (${live.sammlerStartUhrzeit})`)

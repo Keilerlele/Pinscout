@@ -188,6 +188,20 @@ function migrationenAnwenden(db) {
     db.exec(`ALTER TABLE laufsteuerung ADD COLUMN seitenaufrufe_heute INTEGER DEFAULT 0`);
     db.exec(`ALTER TABLE laufsteuerung ADD COLUMN seitenaufrufe_tag TEXT`);
   }
+  // Echter Vorfall 2026-10-13: istHeutigerSammlerLaufSchonGestartet() prüfte
+  // bis hierhin `quelle = 'startseite'` in der laeufe-Tabelle - die gibt es
+  // seit Schritt 4 nicht mehr (alles laeuft ueber quelle='suche'). Die
+  // Pruefung fand dadurch NIE einen Treffer, heuteSchonGelaufen blieb immer
+  // false, haupt()s while(true)-Schleife loeste den "grossen Lauf"-Trigger
+  // dadurch nach dem Leerlaufen von Warteschlange+Liste SOFORT wieder aus
+  // (keine 30s-Wartepause, da der Trigger-Zweig genommen wurde) - ein
+  // echter Hochfrequenz-Browser-Start/Stop-Loop (kein Pinterest-Zugriff,
+  // aber massiver, unkontrollierter Ressourcenverbrauch). Jetzt: eigener,
+  // expliziter Marker statt Ableitung aus `quelle` - robust gegen
+  // zukuenftige Architekturaenderungen.
+  if (!vorhandeneSteuerungSpalten.includes('letzter_grosser_lauf_tag')) {
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN letzter_grosser_lauf_tag TEXT`);
+  }
   altbestandMarkieren(db);
   zombiesAufOhneBildSetzen(db);
 }
@@ -441,8 +455,17 @@ function laufAktuell(db) {
 
 // Punkt 4c: die letzten `limit` ABGESCHLOSSENEN (nicht mehr laufenden)
 // Durchlaeufe, mit live gezaehlter Fund-/Annahmezahl.
+// Nutzer-Vorgabe (2026-10-13): die beim Waisen-Prozess-Vorfall vom 2026-
+// 10-08 umbenannten Zeilen (quelle='startseite_verwaist_rogueprozess',
+// siehe CLAUDE.md "Offene Punkte") sollen aus dem Verlauf verschwinden,
+// OHNE geloescht zu werden - reiner Anzeige-Filter, die Zeilen bleiben in
+// der DB fuer die Nachvollziehbarkeit des Vorfalls stehen.
 function laeufeAbgeschlossen(db, limit = 20) {
-  const rows = db.prepare(`SELECT * FROM laeufe WHERE status != 'laeuft' ORDER BY id DESC LIMIT ?`).all(limit);
+  const rows = db.prepare(`
+    SELECT * FROM laeufe
+    WHERE status != 'laeuft' AND quelle != 'startseite_verwaist_rogueprozess'
+    ORDER BY id DESC LIMIT ?
+  `).all(limit);
   return rows.map((lauf) => {
     const gefunden = db.prepare(`SELECT COUNT(*) as n FROM pins WHERE lauf_id = ?`).get(lauf.lauf_id).n;
     const angenommen = db.prepare(`SELECT COUNT(*) as n FROM pins WHERE lauf_id = ? AND status = 'angenommen'`).get(lauf.lauf_id).n;
@@ -478,19 +501,20 @@ function istManuellerStartAngefordert(db) {
   return db.prepare(`SELECT manueller_start_angefordert FROM laufsteuerung WHERE id = 1`).get().manueller_start_angefordert === 1;
 }
 
-// Schritt 1.2: wurde heute (lokale Zeit) schon ein Startseite-Lauf
-// GESTARTET (egal ob per Zeitplan oder manuellem Knopf, egal ob er schon
-// fertig ist oder noch laeuft)? Verhindert, dass die taegliche
-// Zeitplan-Pruefung denselben Tag mehrfach ausloest (sie prueft alle 30s,
-// siehe index.js). Ein manueller Klick ignoriert das bewusst NICHT - der
-// Knopf soll jederzeit einen zusaetzlichen Lauf anstossen koennen.
+// Schritt 1.2 (Feld-Umstellung in Schritt 4, 2026-10-13 - siehe Migration
+// oben fuer den Vorfall): wurde heute (lokale Zeit) schon ein "grosser"
+// Lauf (Tagesplan ODER manueller Knopf, NICHT ein einzelner Warteschlangen-
+// Eintrag) GESTARTET? Verhindert, dass die taegliche Zeitplan-Pruefung
+// denselben Tag mehrfach ausloest (sie prueft alle 30s, siehe index.js).
+// Ein einzelner wartender Warteschlangen-Eintrag ignoriert das bewusst
+// NICHT - er soll jederzeit einen zusaetzlichen (auf die Warteschlange
+// beschraenkten) Lauf anstossen koennen (siehe index.js:
+// nurWarteschlange). Expliziter Marker (grosserLaufHeuteSetzen() unten)
+// statt Ableitung aus `laeufe.quelle` - letzteres war der Vorfall vom
+// 2026-10-13 (quelle='startseite' gibt es seit Schritt 4 nicht mehr).
 function istHeutigerSammlerLaufSchonGestartet(db) {
-  const mitternachtHeute = new Date();
-  mitternachtHeute.setHours(0, 0, 0, 0);
-  const row = db.prepare(
-    `SELECT 1 FROM laeufe WHERE quelle = 'startseite' AND gestartet_am >= ? LIMIT 1`
-  ).get(mitternachtHeute.toISOString());
-  return !!row;
+  const row = db.prepare(`SELECT letzter_grosser_lauf_tag FROM laufsteuerung WHERE id = 1`).get();
+  return row?.letzter_grosser_lauf_tag === heutigerKalendertag();
 }
 
 // Notbremse (eingefuehrt nach dem echten HTTP-429-Vorfall vom 2026-10-06,
@@ -525,6 +549,16 @@ function pinterestSperrStatus(db) {
 function heutigerKalendertag() {
   const jetzt = new Date();
   return `${jetzt.getFullYear()}-${String(jetzt.getMonth() + 1).padStart(2, '0')}-${String(jetzt.getDate()).padStart(2, '0')}`;
+}
+
+// Siehe istHeutigerSammlerLaufSchonGestartet() - wird in index.js genau in
+// dem Moment aufgerufen, in dem ein "grosser" Lauf (Tagesplan/manueller
+// Knopf) beschlossen wird, NOCH VOR dem Oeffnen des Browsers. So bleibt der
+// Trigger auch dann fuer den Rest des Tages gesperrt, wenn der Lauf selbst
+// sofort fehlschlaegt (gleiches Verhalten wie vorher: "gestartet", nicht
+// "erfolgreich beendet", war schon immer das Kriterium).
+function grosserLaufHeuteSetzen(db) {
+  db.prepare(`UPDATE laufsteuerung SET letzter_grosser_lauf_tag = ? WHERE id = 1`).run(heutigerKalendertag());
 }
 
 function seitenaufrufZaehlen(db) {
@@ -984,6 +1018,7 @@ module.exports = {
   manuellenStartZuruecksetzen,
   istManuellerStartAngefordert,
   istHeutigerSammlerLaufSchonGestartet,
+  grosserLaufHeuteSetzen,
   spracheImBildKorrigieren,
   pinterestSperren,
   pinterestEntsperren,
