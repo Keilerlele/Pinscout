@@ -676,6 +676,11 @@ function pinOhneBildSetzen(db, pinId) {
 // 'kein_meme' oder unveraendert 'vorgemerkt' (Endbewertung/Ablage folgen erst
 // spaeter in Teil 3/4).
 function visionErgebnisSpeichern(db, pinId, tags, status) {
+  // Nutzer-Vorgabe: Themen-Grossschreibung vereinheitlichen ("familie" und
+  // "Familie" sollen EIN Thema sein), damit sich keine neuen Varianten mehr
+  // ansammeln. Der KI-Prompt gibt zwar schon eine feste Kleinschreib-Liste
+  // vor (siehe klassifizierung.js), trotzdem als Sicherheitsnetz hier.
+  if (typeof tags.thema === 'string') tags.thema = tags.thema.trim().toLowerCase();
   db.prepare(`
     UPDATE pins SET
       ist_meme = ?, meme_sicherheit = ?, sprache_im_bild = ?, wortanzahl_im_bild = ?,

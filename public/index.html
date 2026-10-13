@@ -32,6 +32,12 @@
   .filterleiste select, .filterleiste input[type=number] { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-size: 13px; }
   .filterleiste input[type=number] { width: 60px; }
   .filterleiste label { display: flex; align-items: center; gap: 5px; color: var(--dim); font-size: 13px; white-space: nowrap; }
+  .sprache-hinweis { cursor: pointer; font-size: 12.5px; color: var(--banana); border: 1px solid var(--banana); border-radius: 999px; padding: 4px 10px; white-space: nowrap; user-select: none; }
+  .sprache-hinweis.aktiv { background: var(--banana); color: var(--banana-ink); }
+  .mehr-filter-kopf { cursor: pointer; user-select: none; font-size: 12.5px; color: var(--dim); white-space: nowrap; }
+  .mehr-filter-kopf:hover { color: var(--text); }
+  .mehr-filter-inhalt { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+  .mehr-filter-inhalt select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-size: 13px; }
   #raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; padding: 16px; }
   .kachel { position: relative; background: var(--panel); border: 2px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; transition: border-color .1s; }
   .kachel.ausgewaehlt { border-color: var(--sky); box-shadow: 0 0 0 2px rgba(111,184,255,.35); }
@@ -142,15 +148,23 @@
       <option value="gelernt">Sortierung: Gelernt (experimentell)</option>
     </select>
     <select id="f_thema"><option value="">Alle Themen</option></select>
+    <select id="f_mindeststufe">
+      <option value="">Alle Stufen</option>
+      <option value="5">ab Stufe 5</option>
+      <option value="6">ab Stufe 6</option>
+      <option value="7">ab Stufe 7</option>
+      <option value="8">ab Stufe 8</option>
+      <option value="9">ab Stufe 9</option>
+      <option value="10">ab Stufe 10</option>
+    </select>
+    <span class="sprache-hinweis" id="f_sprache_pruefen_hinweis" style="display:none" title="Klick: nur Memes mit zu prüfender Sprache anzeigen/ausblenden"></span>
+    <button id="durchgehen_start" title="Durchgeh-Modus starten - ein Meme pro Sekunde, nur mit der Tastatur">▶ Durchgehen</button>
+    <span class="mehr-filter-kopf" id="mehr_filter_kopf">Mehr Filter ▸</span>
+  </div>
+  <div class="mehr-filter-inhalt" id="mehr_filter_inhalt" style="display:none">
     <select id="f_sprache"><option value="">Alle Sprachen</option></select>
     <select id="f_quelle"><option value="">Alle Quellen</option></select>
     <select id="f_suchbegriff"><option value="">Alle Suchbegriffe</option></select>
-    <span style="color:var(--dim);font-size:12.5px">Punkte</span>
-    <input type="number" id="f_von" min="1" max="10" placeholder="von">
-    <input type="number" id="f_bis" min="1" max="10" placeholder="bis">
-    <label><input type="checkbox" id="f_unbenutzt" checked> nur unbenutzte</label>
-    <label><input type="checkbox" id="f_sprache_pruefen"> nur „Sprache prüfen"</label>
-    <button id="durchgehen_start" title="Durchgeh-Modus starten - ein Meme pro Sekunde, nur mit der Tastatur">▶ Durchgehen</button>
   </div>
 </header>
 
@@ -289,8 +303,8 @@ function filterAusUrl() {
     quelle: p.get('quelle') || '',
     suchbegriff: p.get('suchbegriff') || '',
     punkteVon: p.get('punkteVon') || '',
-    punkteBis: p.get('punkteBis') || '',
-    nurUnbenutzt: p.get('nurUnbenutzt') !== '0',
+    // nurUnbenutzt: Nutzer-Vorgabe - immer aktiv, kein Schalter mehr dafuer.
+    nurUnbenutzt: true,
     spracheProblem: p.get('spracheProblem') === '1',
   };
 }
@@ -302,10 +316,10 @@ function aktuelleFilter() {
     sprache: document.getElementById('f_sprache').value,
     quelle: document.getElementById('f_quelle').value,
     suchbegriff: document.getElementById('f_suchbegriff').value,
-    punkteVon: document.getElementById('f_von').value,
-    punkteBis: document.getElementById('f_bis').value,
-    nurUnbenutzt: document.getElementById('f_unbenutzt').checked,
-    spracheProblem: document.getElementById('f_sprache_pruefen').checked,
+    punkteVon: document.getElementById('f_mindeststufe').value,
+    // nurUnbenutzt: Nutzer-Vorgabe - immer aktiv, kein Schalter mehr dafuer.
+    nurUnbenutzt: true,
+    spracheProblem: document.getElementById('f_sprache_pruefen_hinweis').classList.contains('aktiv'),
   };
 }
 
@@ -394,6 +408,15 @@ async function kopfLaden() {
     ${d.statistiken && d.statistiken.sprachePruefen ? `<span class="warnteil">🌐 ${d.statistiken.sprachePruefen} Sprache prüfen</span>` : ''}
   `;
   document.getElementById('themenzeile').innerHTML = d.themenZaehler.map(t => `<span>${t.thema || '(ohne Thema)'} ${t.n}</span>`).join('') || '(noch keine angenommenen Memes)';
+  // Punkt 4: "Sprache pruefen"-Chip in der Filterleiste - nur sichtbar, wenn
+  // es ueberhaupt betroffene Memes gibt. Nur sichtbar/Text aendern, den
+  // "aktiv"-Zustand (= Filter an) dabei NICHT anfassen.
+  {
+    const anzahl = d.statistiken?.sprachePruefen || 0;
+    const hinweis = document.getElementById('f_sprache_pruefen_hinweis');
+    hinweis.style.display = anzahl ? 'inline-flex' : 'none';
+    hinweis.textContent = `🌐 ${anzahl} Sprache prüfen`;
+  }
   document.getElementById('st_startzeit_anzeige').textContent = d.sammlerStartUhrzeit ?? '-';
   document.getElementById('st_tagesziel_anzeige').textContent = d.sammlerZielMemesProTag ?? '-';
   document.getElementById('st_kein_suchstoff').style.display = d.suchstoffVorhanden ? 'none' : 'block';
@@ -464,13 +487,12 @@ function rasterNeuZeichnen() {
 // Gemeinsam fuer seiteNachladen() und den Durchgeh-Modus (Punkt 5, braucht
 // dieselben Filter fuer /api/memes/anzahl) - ein Filter, eine Stelle.
 function filterAlsParams(f, extra) {
-  const p = new URLSearchParams({ nurUnbenutzt: f.nurUnbenutzt ? '1' : '0', ...(extra || {}) });
+  const p = new URLSearchParams({ nurUnbenutzt: '1', ...(extra || {}) });
   if (f.thema) p.set('thema', f.thema);
   if (f.sprache) p.set('sprache', f.sprache);
   if (f.quelle) p.set('quelle', f.quelle);
   if (f.suchbegriff) p.set('suchbegriff', f.suchbegriff);
   if (f.punkteVon) p.set('punkteVon', f.punkteVon);
-  if (f.punkteBis) p.set('punkteBis', f.punkteBis);
   if (f.spracheProblem) p.set('spracheProblem', '1');
   return p;
 }
@@ -1322,14 +1344,30 @@ function filterAusUrlUebernehmen() {
   document.getElementById('f_sprache').value = f.sprache;
   document.getElementById('f_quelle').value = f.quelle;
   document.getElementById('f_suchbegriff').value = f.suchbegriff;
-  document.getElementById('f_von').value = f.punkteVon;
-  document.getElementById('f_bis').value = f.punkteBis;
-  document.getElementById('f_unbenutzt').checked = f.nurUnbenutzt;
-  document.getElementById('f_sprache_pruefen').checked = f.spracheProblem;
+  document.getElementById('f_mindeststufe').value = f.punkteVon;
+  document.getElementById('f_sprache_pruefen_hinweis').classList.toggle('aktiv', f.spracheProblem);
 }
 
-document.querySelectorAll('.filterleiste select, .filterleiste input').forEach((el) => {
+document.querySelectorAll('.filterleiste select, .mehr-filter-inhalt select').forEach((el) => {
   el.addEventListener('change', () => { urlAktualisieren(); rasterZuruecksetzenUndLaden(); });
+});
+
+// Punkt 4: "Sprache pruefen"-Hinweis ist jetzt ein klickbarer Chip statt
+// einer Checkbox (nur sichtbar, wenn es betroffene Memes gibt - siehe
+// kopfLaden()).
+document.getElementById('f_sprache_pruefen_hinweis').addEventListener('click', (e) => {
+  e.target.classList.toggle('aktiv');
+  urlAktualisieren(); rasterZuruecksetzenUndLaden();
+});
+
+// Punkt 4: "Mehr Filter" einklappbar (Sprachen/Quellen/Suchbegriffe) -
+// gleiches Muster wie die Steuerung-"Erweitert"-Sektion.
+document.getElementById('mehr_filter_kopf').addEventListener('click', () => {
+  const inhalt = document.getElementById('mehr_filter_inhalt');
+  const kopf = document.getElementById('mehr_filter_kopf');
+  const jetztOffen = inhalt.style.display === 'none';
+  inhalt.style.display = jetztOffen ? 'flex' : 'none';
+  kopf.textContent = jetztOffen ? 'Mehr Filter ▾' : 'Mehr Filter ▸';
 });
 
 (async function start() {
