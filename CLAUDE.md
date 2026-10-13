@@ -8,12 +8,18 @@ werden (seit dem Umbau, siehe unten) direkt in den Memecutter
 
 ## Die drei pm2-Prozesse
 
-- **`pinscout`** (`index.js`) - der Sammler. Endlosschleife: Pinterest-Seite
-  oeffnen (Startseite, siehe unten), langsam scrollen, dabei Pinterests
-  eigene `/resource/.../get/`-API-Antworten im Netzwerkverkehr mitschneiden
-  (`src/mitschnitt.js`) und Pin-Objekte herausziehen - KEIN DOM-Scraping,
-  robust gegen Layout-Aenderungen. Danach Vorfilter (Herzen, `src/pipeline.js`),
-  Download, Duplikat-Pruefung (`src/bild.js`, perceptual hash).
+- **`pinscout`** (`index.js`) - der Sammler. KEIN Endlosbetrieb (siehe
+  "Feste Regeln" #9): im Leerlauf alle ~30s eine Pruefung, nur bei einem
+  Trigger (Warteschlange/manueller Knopf/Tagesplan) einen Browser oeffnen,
+  einen Suchseiten-Lauf fahren, danach komplett schliessen. Suchseite
+  oeffnen, langsam scrollen, dabei Pinterests eigene `/resource/.../get/`-
+  API-Antworten im Netzwerkverkehr mitschneiden (`src/mitschnitt.js`) und
+  Pin-Objekte herausziehen - KEIN DOM-Scraping, robust gegen Layout-
+  Aenderungen. Danach Vorfilter (Herzen, `src/pipeline.js`), Download,
+  Duplikat-Pruefung (`src/bild.js`, perceptual hash). **Die Startseite wird
+  NIE angefragt** (Nutzer-Entscheidung nach dem 429-Ursachen-Test vom
+  2026-10-13, siehe "Feste Regeln" #9/"Offene Punkte") - der komplette
+  Suchbegriff-Zufluss laeuft ueber Warteschlange + Suchbegriff-Liste.
 - **`pinscout-vision`** (`vision.js`) - eigener, unabhaengiger Prozess, kein
   Browser. Bilderkennung ueber Claude Haiku Vision (`src/klassifizierung.js`,
   liefert u.a. `original_text` = woertlicher Bildtext) + Endbewertung/Ranking
@@ -55,11 +61,16 @@ automatisches Liken/Klicken irgendwo im Code.
 - `einstellungen.json` - alles Zahlenmaessige. Die meisten Werte wirken erst
   nach `pm2 restart pinscout`/`pinscout-vision` (werden per `require()`
   einmalig gecacht) - **Ausnahme:** `automatikBetrieb`,
-  `quelleStartseiteAktiv`, `quelleAehnlichePinsAktiv` werden vom Sammler bei
-  JEDER Entscheidung frisch von der Platte gelesen (`liveEinstellungen()` in
-  `index.js`), wirken also sofort.
-- `begriffe.json` - Suchbegriffe je Thema+Sprache (vor dem Umbau die
-  Haupt-Quelle, seitdem nicht mehr genutzt, siehe unten).
+  `quelleAehnlichePinsAktiv` werden vom Sammler bei JEDER Entscheidung
+  frisch von der Platte gelesen (`liveEinstellungen()` in `index.js`),
+  wirken also sofort. `quelleStartseiteAktiv` gibt es seit Schritt 4
+  (2026-10-13) nicht mehr - die Startseite ist komplett entfernt.
+- `begriffe.json` - **seit Schritt 4 (2026-10-13) wieder der Haupt-
+  Quellen-Zufluss** (Suchbegriffe je Thema+Sprache) - war zwischen
+  Schritt 1.2 und Schritt 4 ungenutzt (Startseite war der Hauptpfad),
+  jetzt wieder aktiv als "Suchbegriff-Liste" in der Oberflaeche, auch
+  `liveBegriffeConfig()` in `index.js` liest sie bei jedem Lauf frisch von
+  der Platte (genau wie `einstellungen.json`'s "live"-Werte).
 - `bewertung.json` - alte, nicht mehr aufgerufene Punkte-Tabelle (bleibt
   stehen, siehe Kommentar in `pipeline.js`).
 - `rang_punkte.json` - Herzen-Schwellen -> Punkte 1-10 je Sprache (seit dem
@@ -169,17 +180,73 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
    `PPID 1` (verwaist) oder einer anderen PPID ist ein derartiger
    Waisen-Prozess und muss separat beendet werden (`kill`), `pm2 stop`
    erreicht ihn nicht.
+9. **Die Startseite wird NIE mehr angefragt** (Nutzer-Entscheidung
+   2026-10-13, nach einem gezielten Ursachen-Test fuer den 429). Echte
+   Test-Ergebnisse (je EINE Anfrage, mind. 5-10 Min. Abstand, Playwright
+   headless):
+   - curl ohne Cookies, UA eines normalen Browsers, Pin-Detailseite -> 200.
+   - **Playwright headless, ohne Cookies, Startseite -> 429** (komplett
+     leere Antwort).
+   - Playwright headless, ohne Cookies, DIESELBE Pin-Detailseite wie oben
+     -> 200 (echter Inhalt, kein Block).
+   - Playwright headless, ohne Cookies, Suchseite (`/search/pins/?q=...`)
+     -> 200, Pins werden vom echten Mitschnitt (`pinsAusJsonZiehen`)
+     korrekt extrahiert (25/25 in `BaseSearchResource`).
+   **Schlussfolgerung:** kein allgemeiner Bot-Erkennungs-Block (derselbe
+   Client-Typ kam auf der Pin-Seite problemlos durch) - die Startseite
+   selbst ist gezielt staerker geschuetzt als Pin-/Suchseiten
+   (vermutlich, weil sie ohne echten Login/Session ohnehin wenig Sinn
+   ergibt). `browserStarten()` (`browser.js`) navigiert deshalb seit
+   Schritt 2 (2026-10-13) selbst NIRGENDWO mehr hin - jeder Aufrufer
+   navigiert explizit zu seinem echten ersten Ziel (Such- oder
+   Pin-Detailseite), nie zur Startseite. `STARTSEITE_URL`/`quellenRotation`
+   in `quellen.js` bleiben als totes Feature stehen, werden aber nirgends
+   mehr aufgerufen.
+   **Ohne Cookies fehlen Herzen/Saves komplett** (bestaetigt im Suchseiten-
+   Test oben: `herzen: null, saves: null, repins: null`) - deshalb bleibt
+   der Login/die Cookie-Session fuer die Suche aktiv (Nutzer-Entscheidung),
+   nur die Startseite ist raus.
+10. **Täglicher Lauf (`index.js: taeglichenLaufDurchfuehren()`, Schritt 4,
+    2026-10-13): ERST die komplette Warteschlange (ungekappt, unabhaengig
+    vom Tagesziel), DANN die Suchbegriff-Liste (am laengsten nicht gesucht
+    zuerst, `einstellungen.maxScrollsProSuchbegriff` gekappt pro Begriff).**
+    "Aehnliche Pins" wird dabei von bereits ZUGEORDNETEN Memes ausgeloest
+    (neueste Zuordnung zuerst, `db.js: naechsterZugeordneterFuerAehnliche()`
+    + `pins.aehnliche_ausgeloest` verhindert Mehrfachverwendung desselben
+    Pins), NICHT mehr vom Rang innerhalb einer Suche (die alte, per
+    `quelleAehnlichePinsAktiv` abschaltbare Logik in `batchVerarbeiten()`
+    bleibt als totes Feature bestehen) - gekappt auf
+    `einstellungen.aehnlichePinsAusZugeordnetenAnteil` (Default 0.2) der
+    GESAMT-Durchlaeufe in diesem Lauf (Approximation fuer "Anteil der
+    Seitenaufrufe", keine exakte Zaehlung). Ein einzelner wartender
+    Warteschlangen-Eintrag loest - wie schon vor Schritt 4 - IMMER sofort
+    einen Lauf aus, unabhaengig vom "1x/Tag"-Limit, dann aber NUR fuer die
+    Warteschlange (`nurWarteschlange:true`), OHNE in die Liste
+    weiterzugehen - sonst waere die Warteschlange an Tagen mit bereits
+    gelaufenem Tagesplan nutzlos. Der Leer-Durchlauf-Backoff/Abbruch
+    (Notbremse 2a) gilt seit Schritt 4 auch fuer Warteschlangen-Durchlaeufe
+    (vorher nur fuer den Tagesplan) - eine bewusste Verschaerfung.
 
 ## Weboberflaeche (`public/index.html`)
 
 Standard-Einstieg ist der **Durchgeh-Modus** (`durchgehenStarten()`, ein Pin
 nach dem anderen), NICHT das Raster - `?raster=1` in der URL oeffnet direkt
-das Raster zum gezielten Filtern. Der Steuerungsbereich zeigt standardmaessig
-nur "Prozesse" + "Betriebsmodus"; Quellen/Warteschlange/abgeschlossene
-Laeufe/Suchbegriffe-Verwaltung liegen eingeklappt unter "Erweitert"
-(`#st_erw_kopf`/`#st_erw_inhalt`) - die Suchbegriffs-Felder sind dort nur
-per `display:none` ausgeblendet, nicht aus dem DOM entfernt (bewusst
-erhalten, falls spaeter wieder gebraucht). Oben in der Kopfzeile zeigt der
+das Raster zum gezielten Filtern. Der Steuerungsbereich zeigt
+**"Prozesse" + "Betriebsmodus" + Warteschlange + Suchbegriff-Liste direkt
+sichtbar** (seit Schritt 4, 2026-10-13: Sammeln laeuft wieder ueber die
+Suche, beide Bloecke sind damit der Haupt-Workflow, nicht mehr Beiwerk).
+Nur noch "Abgeschlossene Laeufe" (= der Verlauf fuer Warteschlange/Liste)
+liegt eingeklappt unter "Erweitert" (`#st_erw_kopf`/`#st_erw_inhalt`).
+Suchbegriff-Liste zeigt pro Begriff "zuletzt gesucht am" + "Memes beim
+letzten Mal" (`db.js: begriffeLetzteLaeufe()`, aus der `laeufe`-Tabelle
+abgeleitet) zusaetzlich zur seit jeher kumulierten Gesamtzahl
+(`begriffeStatistiken()`) - beide Werte haben unterschiedliche Bedeutung,
+nicht verwechseln. `#st_kein_suchstoff`-Hinweis erscheint, wenn
+Warteschlange UND Liste beide leer sind (`/api/kopf`:
+`suchstoffVorhanden`) - jede Aenderung an Warteschlange/Liste ruft
+zusaetzlich `kopfLaden()` auf, damit der Hinweis sofort (nicht erst nach
+bis zu 15s durch den Poll-Intervall) verschwindet/erscheint. Oben in der
+Kopfzeile zeigt der
 "Heute"-Block (`#heutezeile`, gefuellt aus `/api/kopf` -> `db.js:
 heuteStatistiken()`) neue Funde + Zuordnungen seit Mitternacht,
 Seitenaufruf-Resttageslimit, Sperrstatus und Anzahl "Sprache pruefen" in
@@ -224,15 +291,38 @@ aufklappt und ins Blickfeld scrollt.
 
 ## Offene Punkte
 
+- **2026-10-13: 429-Ursachen-Untersuchung + Umbau auf Suche statt
+  Startseite (Schritt 0-5), aktueller Stand:**
+  - Schritt 0 (ohne jede Anfrage): erneuter Vollaudit - kein Prozess/Cron
+    konnte Pinterest erreichen, bestaetigt.
+  - Schritt 1 (gezielte Minimal-Tests, siehe "Feste Regeln" #9): Startseite
+    ist das Problem, nicht Bot-Erkennung generell, nicht die Suche.
+  - Schritt 2: Startseite komplett entfernt (`browserStarten()` navigiert
+    selbst nirgendwo mehr hin, siehe "Feste Regeln" #9) - dabei eine echte
+    Luecke gefunden+geschlossen: der manuelle Knopf konnte die Startseite
+    IMMER ausloesen, unabhaengig vom (jetzt entfernten) Schalter.
+  - Schritt 3: Warteschlange + Suchbegriff-Liste aus "Erweitert" in den
+    sichtbaren Hauptbereich verschoben, "zuletzt gesucht am"/"Memes beim
+    letzten Mal" ergaenzt.
+  - Schritt 4: neue Lauf-Logik (siehe "Feste Regeln" #10) - Warteschlange
+    zuerst, dann Liste, "Aehnliche Pins" jetzt von Zuordnungen statt
+    Such-Rang.
+  - **Schritt 5 (ausstehend, braucht den Nutzer):** der erste beaufsichtigte
+    Testlauf (Ziel 10) kann erst stattfinden, wenn Warteschlange ODER
+    Suchbegriff-Liste mindestens einen Eintrag haben - beide sind
+    ABSICHTLICH leer (keine erfundenen Begriffe, Nutzer-Vorgabe). Danach:
+    `sammlerZielMemesProTag` von 10 auf 60 setzen und den automatischen
+    6-Uhr-Lauf aktivieren (aktuell weiterhin durch die 365-Tage-Sperre
+    unten UND durch die leere Liste doppelt blockiert).
 - **2026-10-08, Nutzer-Entscheidung: vorerst KEINE Pinterest-Anfragen mehr
   vom Server** (Sammeln soll auf den eigenen PC des Nutzers verlegt werden,
   Details folgen). Umgesetzt ueber `db.pinterestSperren()` mit 365 Tagen
   statt der sonst ueblichen 24h (kein eigener neuer Schalter - die
   bestehende Notbremse deckt bereits JEDEN echten Pinterest-Zugriff ab,
   siehe Audit unten). Aufheben NUR auf expliziten Nutzer-Wunsch
-  (`dbMod.pinterestEntsperren()`). `pinscout` bleibt gestoppt,
-  `quelleStartseiteAktiv=false` bleibt zusaetzlich (Automatik-Trigger
-  bleibt aus, falls der Prozess je wieder laeuft). `pinscout-web`,
+  (`dbMod.pinterestEntsperren()`). `pinscout` bleibt gestoppt (zusaetzlich
+  jetzt auch durch die leere Warteschlange/Liste blockiert, siehe oben).
+  `pinscout-web`,
   `pinscout-vision` laufen normal weiter (Bilderkennung, Durchsicht,
   Zuordnen) - diese beiden stellen nachweislich NIE eine echte
   Pinterest-Anfrage (Audit 2026-10-08: einziger `page.goto()` im ganzen
