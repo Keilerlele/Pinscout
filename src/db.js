@@ -202,6 +202,22 @@ function migrationenAnwenden(db) {
   if (!vorhandeneSteuerungSpalten.includes('letzter_grosser_lauf_tag')) {
     db.exec(`ALTER TABLE laufsteuerung ADD COLUMN letzter_grosser_lauf_tag TEXT`);
   }
+  // Punkt 5 (2026-10-13, Nutzer-Vorgabe nach dem DRITTEN unkontrollierten
+  // Loop-Vorfall): allgemeine Waechter, UNABHAENGIG von der jeweiligen
+  // Ursache - siehe waechter.js. Feste Stunden-/Minuten-Eimer (wie
+  // seitenaufrufe_heute/_tag oben), kein echtes Sliding Window, aber fuer
+  // einen Sicherheitsnetz-Zweck (nicht exakte Ratenbegrenzung) ausreichend.
+  if (!vorhandeneSteuerungSpalten.includes('waechter_ausgeloest')) {
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN browser_starts_stunde INTEGER DEFAULT 0`);
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN browser_starts_bucket TEXT`);
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN laeufe_stunde INTEGER DEFAULT 0`);
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN laeufe_bucket TEXT`);
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN fehler_minute INTEGER DEFAULT 0`);
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN fehler_bucket TEXT`);
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN waechter_ausgeloest INTEGER DEFAULT 0`);
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN waechter_grund TEXT`);
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN waechter_zeitpunkt TEXT`);
+  }
   altbestandMarkieren(db);
   zombiesAufOhneBildSetzen(db);
 }
@@ -574,6 +590,50 @@ function seitenaufrufeHeute(db) {
   const heute = heutigerKalendertag();
   const row = db.prepare(`SELECT seitenaufrufe_heute, seitenaufrufe_tag FROM laufsteuerung WHERE id = 1`).get();
   return row && row.seitenaufrufe_tag === heute ? row.seitenaufrufe_heute : 0;
+}
+
+// Punkt 5 (allgemeine Schleifenwaechter, siehe waechter.js): fester
+// Stunden-/Minuten-Eimer, gleiches Muster wie heutigerKalendertag() oben -
+// kein echtes Sliding Window (ein Vorfall GENAU an der Bucket-Grenze
+// koennte kurz doppelt zaehlen), aber fuer ein Sicherheitsnetz ausreichend.
+function aktuelleStunde() {
+  const j = new Date();
+  return `${j.getFullYear()}-${String(j.getMonth() + 1).padStart(2, '0')}-${String(j.getDate()).padStart(2, '0')}-${String(j.getHours()).padStart(2, '0')}`;
+}
+function aktuelleMinute() {
+  const j = new Date();
+  return `${aktuelleStunde()}-${String(j.getMinutes()).padStart(2, '0')}`;
+}
+function _eimerZaehlen(db, zaehlSpalte, bucketSpalte, aktuellerBucket) {
+  const row = db.prepare(`SELECT ${zaehlSpalte} as n, ${bucketSpalte} as bucket FROM laufsteuerung WHERE id = 1`).get();
+  const stand = row && row.bucket === aktuellerBucket ? row.n : 0;
+  const neu = stand + 1;
+  db.prepare(`UPDATE laufsteuerung SET ${zaehlSpalte} = ?, ${bucketSpalte} = ? WHERE id = 1`).run(neu, aktuellerBucket);
+  return neu;
+}
+function browserStartsZaehlen(db) {
+  return _eimerZaehlen(db, 'browser_starts_stunde', 'browser_starts_bucket', aktuelleStunde());
+}
+function laeufeZaehlen(db) {
+  return _eimerZaehlen(db, 'laeufe_stunde', 'laeufe_bucket', aktuelleStunde());
+}
+function fehlerZaehlen(db) {
+  return _eimerZaehlen(db, 'fehler_minute', 'fehler_bucket', aktuelleMinute());
+}
+
+// Waechter ausgeloest = Sammler stoppt dauerhaft (keine weiteren Trigger-
+// Versuche), bis das EXPLIZIT in der Oberflaeche zurueckgesetzt wird - wie
+// bei pinterestSperren() KEIN automatisches Wieder-Anlaufen.
+function waechterAusloesen(db, grund) {
+  db.prepare(`UPDATE laufsteuerung SET waechter_ausgeloest = 1, waechter_grund = ?, waechter_zeitpunkt = ? WHERE id = 1`)
+    .run(grund, new Date().toISOString());
+}
+function waechterZuruecksetzen(db) {
+  db.prepare(`UPDATE laufsteuerung SET waechter_ausgeloest = 0, waechter_grund = NULL, waechter_zeitpunkt = NULL WHERE id = 1`).run();
+}
+function waechterStatus(db) {
+  const row = db.prepare(`SELECT waechter_ausgeloest, waechter_grund, waechter_zeitpunkt FROM laufsteuerung WHERE id = 1`).get();
+  return { ausgeloest: !!row?.waechter_ausgeloest, grund: row?.waechter_grund ?? null, zeitpunkt: row?.waechter_zeitpunkt ?? null };
 }
 
 // Live-Fundzahl fuer den gerade laufenden Warteschlangen-Eintrag (TEIL 5b) -
@@ -1030,4 +1090,10 @@ module.exports = {
   pinterestSperrStatus,
   seitenaufrufZaehlen,
   seitenaufrufeHeute,
+  browserStartsZaehlen,
+  laeufeZaehlen,
+  fehlerZaehlen,
+  waechterAusloesen,
+  waechterZuruecksetzen,
+  waechterStatus,
 };

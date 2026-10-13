@@ -90,6 +90,33 @@ class LaufAbgebrochenError extends Error {}
 // dabei den (ohnehin nie gesetzten) Abbruch-Wunsch in der DB zuruecksetzen.
 class ZeitlimitErreichtError extends LaufAbgebrochenError {}
 
+// Punkt 5 (2026-10-13, nach dem DRITTEN unkontrollierten Loop-Vorfall):
+// allgemeiner Waechter-Fehler, ausgeloest wenn einer der festen Stunden-/
+// Minuten-Eimer (siehe db.js: browserStartsZaehlen/laeufeZaehlen/
+// fehlerZaehlen) ueberschritten wird - UNABHAENGIG von der jeweiligen
+// Ursache. Wird in haupt() GENAUSO wie ein harterStopp behandelt (Sammler
+// bleibt stehen), setzt zusaetzlich db.js: waechterAusloesen() - das macht
+// den Stopp dauerhaft und DB-gestuetzt (ueberlebt einen pm2-Neustart, kein
+// automatisches Wiederanlaufen).
+class WaechterError extends Error {}
+
+function laeufeWaechterPruefen(conn, live) {
+  const max = live.waechterMaxLaeufeProStunde ?? 20;
+  const n = dbMod.laeufeZaehlen(conn);
+  if (n > max) throw new WaechterError(`Mehr als ${max} Laeufe in der letzten Stunde (${n}) - moeglicher unkontrollierter Loop.`);
+}
+
+// Zaehlt einen Fehler fuer den Minuten-Eimer UND wirft, wenn das Limit
+// ueberschritten ist - direkt an jeder Fehlerbehandlungsstelle aufgerufen
+// (auch an Stellen, die einen Fehler sonst nur loggen und NICHT weiterwerfen,
+// z.B. aehnlichePinsEinsammelnUndVerarbeiten() - sonst wuerde eine schnelle
+// Fehlerserie dort den Waechter nie erreichen).
+function fehlerWaechterPruefen(conn, live) {
+  const max = live.waechterMaxFehlerProMinute ?? 5;
+  const n = dbMod.fehlerZaehlen(conn);
+  if (n > max) throw new WaechterError(`Mehr als ${max} Fehler in der letzten Minute (${n}) - moeglicher unkontrollierter Loop.`);
+}
+
 function pruefeAbbruch(conn) {
   if (dbMod.istAbbruchAngefordert(conn)) throw new LaufAbgebrochenError('Lauf abgebrochen');
 }
@@ -248,7 +275,17 @@ async function unterbrocheneDownloadsFortsetzen(conn) {
 // (eine Ebene tief) und schickt sie durch dieselbe Pipeline wie jede andere
 // Quelle.
 async function aehnlichePinsEinsammelnUndVerarbeiten({ conn, page, originPin }) {
-  log(`[aehnliche] Pin ${originPin.pin_id} gehoert zu den obersten ${Math.round(einstellungen.aehnlichePinsAnteil * 100)}% seines Laufs (Rang ${originPin.rang_im_lauf}/${originPin.laufgroesse}) - oeffne Detailseite und sammle aehnliche Pins ein`);
+  // Schritt 4 (2026-10-13): originPin kommt jetzt normalerweise von einem
+  // bereits ZUGEORDNETEN Meme (siehe taeglichenLaufDurchfuehren), nicht
+  // mehr vom Rang innerhalb einer Suche - rang_im_lauf/laufgroesse fehlen
+  // dann (fruehere Version loggte hier faelschlich "Rang undefined/
+  // undefined"). Die alte, per quelleAehnlichePinsAktiv abschaltbare
+  // Rang-Logik in batchVerarbeiten() liefert rang_im_lauf weiterhin mit,
+  // falls sie je reaktiviert wird.
+  const rangInfo = originPin.rang_im_lauf != null
+    ? ` (gehoert zu den obersten ${Math.round(einstellungen.aehnlichePinsAnteil * 100)}% seines Laufs, Rang ${originPin.rang_im_lauf}/${originPin.laufgroesse})`
+    : ' (bereits zugeordnet)';
+  log(`[aehnliche] Pin ${originPin.pin_id}${rangInfo} - oeffne Detailseite und sammle aehnliche Pins ein`);
   // sprache_begriff='unbekannt': fuer Aehnliche Pins (genau wie fuer die
   // Startseite) ist die tatsaechliche Sprache nicht bekannt.
   const laufId = neueLaufId('aehnliche', null);
@@ -261,6 +298,7 @@ async function aehnlichePinsEinsammelnUndVerarbeiten({ conn, page, originPin }) 
     lauf_id: laufId, quelle: 'aehnliche', ursprung_beschreibung: ursprungBeschreibung,
     ziel_anzahl: einstellungen.zielAehnlichePinsProMeme,
   });
+  laeufeWaechterPruefen(conn, liveEinstellungen()); // Punkt 5
   try {
     const gefunden = await seiteMitschneiden({
       page,
@@ -296,6 +334,7 @@ async function aehnlichePinsEinsammelnUndVerarbeiten({ conn, page, originPin }) 
     }
     log(`[aehnliche] Einsammeln fuer Pin ${originPin.pin_id} fehlgeschlagen (${e.message}) - Hauptdurchlauf laeuft normal weiter.`);
     dbMod.laufAbschliessen(conn, laufId, 'fehler');
+    fehlerWaechterPruefen(conn, liveEinstellungen()); // Punkt 5 - dieser Fehler wird sonst NIE weitergeworfen
   }
 }
 
@@ -322,6 +361,7 @@ async function einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlan
     lauf_id: laufId, quelle, suchbegriff, sprache: spracheBegriff, thema,
     ziel_anzahl: einstellungen.zielPinsProDurchlauf, warteschlange_id: warteschlangeId,
   });
+  laeufeWaechterPruefen(conn, liveEinstellungen()); // Punkt 5
   if (warteschlangeId) {
     dbMod.warteschlangeStatusSetzen(conn, warteschlangeId, 'laeuft', { gestartet_am: new Date().toISOString(), lauf_id: laufId });
   }
@@ -543,7 +583,28 @@ async function haupt() {
   let fehlerHintereinander = 0;
   let unterbrocheneDownloadsErledigt = false;
   let sperrGemeldet = false;
+  let waechterGemeldet = false;
   while (true) {
+    // Punkt 5 (2026-10-13, nach dem DRITTEN unkontrollierten Loop-Vorfall):
+    // UNBEDINGTE Mindestpause in JEDER Runde, vor jeder Bedingung - egal
+    // welcher Zweig gleich genommen wird. Verhindert, dass eine KUENFTIGE
+    // Logik-Luecke (wie der Vorfall mit istHeutigerSammlerLaufSchonGestartet()
+    // oben) jemals zu einer Pause von 0ms zwischen zwei Runden fuehren kann.
+    await warte(liveEinstellungen().mindestSchleifenpauseMs ?? 3000);
+
+    // Waechter bereits ausgeloest (zu viele Browser-Starts/Laeufe/Fehler)?
+    // Dauerhafter Stillstand, DB-gestuetzt (ueberlebt pm2-Neustart) - kein
+    // automatisches Wiederanlaufen, nur explizit per Oberflaeche.
+    const waechter = dbMod.waechterStatus(conn);
+    if (waechter.ausgeloest) {
+      if (!waechterGemeldet) {
+        fehler(`[waechter] Sammler angehalten (${waechter.zeitpunkt}): ${waechter.grund} Kein automatischer Neustart - erst in der Oberflaeche zuruecksetzen.`);
+        waechterGemeldet = true;
+      }
+      continue;
+    }
+    waechterGemeldet = false;
+
     // Notbremse 2c: ALLERERSTE Pruefung in jeder Runde, vor allem anderen
     // (auch vor unterbrocheneDownloadsFortsetzen, das ja selbst Pinterest-
     // Bild-URLs anfragt) - eine aktive Sperre blockiert WIRKLICH jede
@@ -620,6 +681,13 @@ async function haupt() {
     let harterStopp = false;
     let browser = null;
     try {
+      // Punkt 5: Browser-Start-Waechter PRO Trigger-Zweig genau einmal
+      // zaehlen, VOR dem eigentlichen browserStarten() - verhindert den
+      // (N+1)-ten Start, sobald das Stunden-Limit ueberschritten ist.
+      const browserStarts = dbMod.browserStartsZaehlen(conn);
+      if (browserStarts > (live.waechterMaxBrowserStartsProStunde ?? 10)) {
+        throw new WaechterError(`Mehr als ${live.waechterMaxBrowserStartsProStunde ?? 10} Browser-Starts in der letzten Stunde (${browserStarts}) - moeglicher unkontrollierter Loop.`);
+      }
       // Notbremse-Vorfall 2026-10-08: ein PinterestGesperrtError aus
       // browserStarten() selbst muss GENAUSO behandelt werden wie einer aus
       // dem eigentlichen Lauf danach, deshalb im selben try/catch (vorher
@@ -635,7 +703,15 @@ async function haupt() {
       await taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange: !grosserLaufTrigger });
       fehlerHintereinander = 0;
     } catch (e) {
-      if (e instanceof PinterestGesperrtError) {
+      if (e instanceof WaechterError) {
+        // Punkt 5: dauerhafter, DB-gestuetzter Stopp - UNABHAENGIG von
+        // fehlerHintereinander/maxFehlerHintereinander (das ist eine andere,
+        // bereits bestehende Schutzschicht). Kein automatischer Neustart-
+        // Versuch, auch nicht nach einem pm2-Neustart.
+        dbMod.waechterAusloesen(conn, e.message);
+        fehler(`[waechter] ${e.message} Sammler haelt dauerhaft an - Zuruecksetzen nur explizit in der Oberflaeche.`);
+        harterStopp = true;
+      } else if (e instanceof PinterestGesperrtError) {
         const stunden = live.sperrstundenBeiVerdacht ?? 24;
         dbMod.pinterestSperren(conn, stunden * 60, e.message);
         fehler(`[notbremse] Sperrverdacht erkannt: ${e.message} - Sammler pausiert jetzt ${stunden} Stunden, kein automatischer Versuch vor Ablauf.`);
@@ -644,6 +720,11 @@ async function haupt() {
       } else {
         fehlerHintereinander++;
         fehler(`[start] Lauf fehlgeschlagen (${fehlerHintereinander}/${einstellungen.maxFehlerHintereinander} hintereinander): ${e.message}`);
+        try { fehlerWaechterPruefen(conn, live); } catch (werr) {
+          dbMod.waechterAusloesen(conn, werr.message);
+          fehler(`[waechter] ${werr.message} Sammler haelt dauerhaft an - Zuruecksetzen nur explizit in der Oberflaeche.`);
+          harterStopp = true;
+        }
         if (fehlerHintereinander >= einstellungen.maxFehlerHintereinander) {
           fehler(
             `${einstellungen.maxFehlerHintereinander} Lauf-Fehlschlaege hintereinander - stoppe bewusst, statt sinnlos weiterzuhaemmern. ` +
