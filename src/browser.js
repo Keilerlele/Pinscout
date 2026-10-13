@@ -138,37 +138,36 @@ function scrollSchrittZaehlen(conn, einstellungen) {
   }
 }
 
-async function browserStarten({ conn, einstellungen } = {}) {
+// Schritt 2 (2026-10-13, Nutzer-Entscheidung "Startseite bleibt komplett
+// aus"): browserStarten() navigiert SELBST nirgendwo mehr hin - nur noch
+// Browser/Context/Cookies aufsetzen. Vorher lud diese Funktion IMMER zuerst
+// https://de.pinterest.com/ (als impliziter Login-Check) - genau das war
+// die Startseite, die jetzt komplett vermieden werden soll, UND der Ort des
+// Notbremse-Luecken-Bugs vom 2026-10-08 (siehe Feste Regeln #5: ein Fehler
+// dort lag ausserhalb von haupt()s Notbremse-try/catch). Jeder Aufrufer
+// navigiert jetzt explizit selbst zu seinem ECHTEN ersten Ziel (Suchseite
+// fuer den Sammler, Pin-Detailseite fuer den Stern-Button in web.js) -
+// dieser erste echte geheZuUndPruefen()-Aufruf dort erledigt Login-Check
+// UND App-Version-Mitlesen gleich mit, keine eigene Anfrage mehr dafuer.
+async function browserStarten() {
   const cookies = cookiesLadenUndUmrechnen(COOKIES_PFAD);
   const browser = await chromium.launch({ headless: true });
-  // Alles ab hier (insbesondere der erste echte Seitenaufruf unten) kann
-  // PinterestGesperrtError werfen - echter Vorfall am 2026-10-08: genau DORT
-  // (nicht erst im eigentlichen Sammel-Lauf) kam ein HTTP 429, der Fehler
-  // verliess browserStarten() unabgefangen, haupt()'s Notbremse-Catch (der
-  // nur warteschlangeAbarbeiten()/startseitenLaufMitZielUndZeitlimit() -
-  // NICHT browserStarten() selbst - umschliesst) griff deshalb NICHT, der
-  // Prozess stuerzte unabgefangen ab (pm2-Neustart) OHNE dass die 24h-Sperre
-  // gesetzt wurde. Jetzt: den schon gestarteten Browser bei JEDEM Fehler
-  // hier sauber schliessen (sonst Leak) und den Fehler unveraendert
-  // weiterwerfen - haupt() faengt PinterestGesperrtError jetzt ebenfalls um
-  // diesen ganzen Aufruf (siehe dort), nicht nur um den Lauf danach.
   try {
     const context = await browser.newContext({
       userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
       viewport: { width: 1400, height: 1000 },
     });
-    await context.addCookies(cookies);
-
-    const page = await context.newPage();
-    appVersionMitlesen(page);
     // de.pinterest.com statt www.pinterest.com: der csrftoken-Cookie in
     // cookies.json ist hostOnly auf "de.pinterest.com" gesetzt (so war die
     // echte Session beim Export) - auf www.pinterest.com waere er fuer JS
     // unsichtbar (document.cookie leer), obwohl die httpOnly-Session-Cookies
     // (Domain .pinterest.com) dort trotzdem den Login durchgehen liessen. Ein
-    // echter Testlauf hat genau das gezeigt.
-    await geheZuUndPruefen(page, 'https://de.pinterest.com/', { conn, einstellungen });
-    console.log('[browser] Anmeldung per Cookies erfolgreich, Pinterest-Startseite geladen.');
+    // echter Testlauf hat genau das gezeigt. Gilt weiterhin, auch wenn der
+    // erste echte Aufruf jetzt beim Aufrufer passiert, nicht mehr hier.
+    await context.addCookies(cookies);
+
+    const page = await context.newPage();
+    appVersionMitlesen(page);
 
     return { browser, context, page };
   } catch (e) {

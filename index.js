@@ -504,9 +504,18 @@ async function haupt() {
       dbMod.manuellenStartZuruecksetzen(conn);
       log('[start] Manueller Start ignoriert - heute ist bereits ein Startseiten-Lauf gelaufen (max. 1 pro Tag, siehe Notbremse 2d).');
     }
-    const startseiteTrigger = !heuteSchonGelaufen
+    // Schritt 2 (2026-10-13, Nutzer-Entscheidung "Startseite bleibt
+    // komplett aus"): quelleStartseiteAktiv gate jetzt auch fuer den
+    // manuellen Knopf, nicht nur fuer den automatischen Tagesplan - vorher
+    // konnte "Jetzt sammeln" die Startseite IMMER ausloesen, unabhaengig von
+    // diesem Schalter (echte Luecke, siehe CLAUDE.md). quelleStartseiteAktiv
+    // steht auf false, bis Schritt 3/4 den manuellen Knopf UND den
+    // Tagesplan komplett auf die neue Warteschlange/Liste-Logik umstellen
+    // (dann wird dieser ganze Trigger + STARTSEITE_URL entfernt statt nur
+    // abgeschaltet).
+    const startseiteTrigger = !heuteSchonGelaufen && live.quelleStartseiteAktiv !== false
       && (manuellAngefordert || (
-        live.automatikBetrieb !== false && live.quelleStartseiteAktiv !== false && zeitplanErreicht(live.sammlerStartUhrzeit)
+        live.automatikBetrieb !== false && zeitplanErreicht(live.sammlerStartUhrzeit)
       ));
 
     if (!wartenderEintrag && !startseiteTrigger) {
@@ -529,14 +538,16 @@ async function haupt() {
     let harterStopp = false;
     let browser = null;
     try {
-      // Notbremse-Vorfall 2026-10-08: browserStarten() faengt selbst den
-      // ERSTEN echten Seitenaufruf ab (Login-Check gegen die echte Startseite,
-      // siehe browser.js) - ein PinterestGesperrtError DORT muss GENAUSO
-      // behandelt werden wie einer aus dem eigentlichen Lauf danach, deshalb
-      // jetzt im selben try/catch (vorher ausserhalb - der Fehler blieb
-      // unabgefangen, der Prozess stuerzte ab, OHNE dass die 24h-Sperre
-      // gesetzt wurde).
-      const gestartet = await browserStarten({ conn, einstellungen: live });
+      // Notbremse-Vorfall 2026-10-08: ein PinterestGesperrtError aus
+      // browserStarten() selbst muss GENAUSO behandelt werden wie einer aus
+      // dem eigentlichen Lauf danach, deshalb im selben try/catch (vorher
+      // ausserhalb - der Fehler blieb unabgefangen, der Prozess stuerzte ab,
+      // OHNE dass die 24h-Sperre gesetzt wurde). Schritt 2 (2026-10-13):
+      // browserStarten() navigiert selbst nirgendwo mehr hin (keine
+      // Startseite mehr) - der erste echte Seitenaufruf (Login-Check
+      // inklusive) ist jetzt der erste echte Suchlauf-Aufruf weiter unten
+      // (warteschlangeAbarbeiten/taeglichenLaufDurchfuehren).
+      const gestartet = await browserStarten();
       browser = gestartet.browser;
       const page = gestartet.page;
       if (wartenderEintrag) {

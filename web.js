@@ -9,7 +9,7 @@ const path = require('path');
 const { execSync } = require('child_process');
 const express = require('express');
 const dbMod = require('./src/db');
-const { browserStarten, PinterestGesperrtError } = require('./src/browser');
+const { browserStarten, geheZuUndPruefen, PinterestGesperrtError } = require('./src/browser');
 const { merken, entfernen } = require('./src/board');
 const { pinDetailUrl, begriffEntpacken } = require('./src/quellen');
 const { log, fehler } = require('./src/logger');
@@ -466,8 +466,14 @@ app.post('/api/meme/:id/stern', async (req, res) => {
     // Notbremse (2e): derselbe lock-/tageslimit-/drosselungs-bewusste
     // browserStarten() wie im Sammler (index.js) - der Board-Browser hier
     // ist eine zweite, unabhaengige Stelle, die Pinterest anfragt.
-    const geoeffnet = await browserStarten({ conn, einstellungen: einstellungenLesen() });
+    // Schritt 2 (2026-10-13): browserStarten() navigiert selbst nirgendwo
+    // mehr hin (siehe browser.js) - der erste echte Seitenaufruf ist jetzt
+    // bewusst die Pin-eigene Detailseite (NICHT die Startseite), gleich
+    // doppelt genutzt als Login-Check/App-Version-Quelle UND als die Seite,
+    // auf der merken()/entfernen() per page.evaluate(fetch(...)) arbeiten.
+    const geoeffnet = await browserStarten();
     browser = geoeffnet.browser;
+    await geheZuUndPruefen(geoeffnet.page, pinDetailUrl(pinId), { conn, einstellungen: einstellungenLesen() });
     if (wert) await merken(geoeffnet.page, pinId, einstellungen);
     else await entfernen(geoeffnet.page, pinId, einstellungen);
     dbMod.memeSternSetzen(conn, pinId, wert);
