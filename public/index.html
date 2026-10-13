@@ -1399,26 +1399,12 @@ document.getElementById('mehr_filter_kopf').addEventListener('click', () => {
   kopfLaden();
   setInterval(kopfLaden, 15000); // Kopfbereich haelt sich selbst aktuell, waehrend man im Raster arbeitet
   steuerungInit();
-  // B3 (2): Standard-Einstieg direkt in den Durchgeh-Modus - der taegliche
-  // Haupt-Workflow ist jetzt "neue Funde schnell durchgehen", nicht das
-  // Raster durchsuchen. "?raster=1" in der URL ueberspringt das (z.B. zum
-  // gezielten Filtern/Stoebern), Esc im Durchgeh-Modus fuehrt jederzeit
-  // sofort zurueck ins (im Hintergrund schon geladene) Raster.
-  //
-  // WICHTIG: durchgehenStarten() macht SELBST den ersten seiteNachladen()-
-  // Aufruf (ST startet ohnehin leer, siehe ST-Deklaration oben - identisch
-  // zu dem, was rasterZuruecksetzenUndLaden() setzen wuerde). Ein
-  // ZUSAETZLICHER, gleichzeitiger rasterZuruecksetzenUndLaden()-Aufruf hier
-  // wuerde wegen ST.laedt (siehe seiteNachladen()) den zweiten der beiden
-  // parallelen Ladevorgaenge stillschweigend ueberspringen - durchgehenStarten()
-  // sah dann (echt reproduziert) ST.memes noch leer und zeigte faelschlich
-  // "Keine Memes für die aktuellen Filter.", obwohl der andere, parallele
-  // Aufruf kurz danach welche gefunden haette.
-  if (new URLSearchParams(location.search).get('raster') === '1') {
-    rasterZuruecksetzenUndLaden();
-  } else {
-    durchgehenStarten();
-  }
+  // Punkt 1 (2026-10-13): Start/Reload zeigt IMMER zuerst das normale
+  // Raster - Durchgehen wird ausschliesslich ueber den Button gestartet
+  // (vorher: automatischer Einstieg in den Durchgeh-Modus, siehe Git-
+  // Historie fuer die alte "?raster=1 ueberspringt das"-Logik). Die
+  // Tastaturbedienung INNERHALB des Durchgeh-Modus bleibt unveraendert.
+  rasterZuruecksetzenUndLaden();
 })();
 </script>
 </body>
