@@ -117,11 +117,11 @@ function naechsteQuelleVorschau(einstAktuell) {
   const wartend = dbMod.warteschlangeNaechsterWartenderEintrag(conn);
   if (wartend) return `Suchbegriff „${wartend.suchbegriff}" (${wartend.sprache}) aus der Warteschlange`;
   if (einstAktuell.automatikBetrieb === false) return 'Leerlauf - Automatikbetrieb aus (nur Warteschlange/manueller Start)';
-  if (einstAktuell.quelleStartseiteAktiv === false) return 'Leerlauf - Startseiten-Quelle deaktiviert';
+  if (!suchstoffVorhanden(einstAktuell)) return 'Leerlauf - Warteschlange und Suchbegriff-Liste sind beide leer';
   if (dbMod.istHeutigerSammlerLaufSchonGestartet(conn)) {
     return `Heute bereits gelaufen - naechster automatischer Lauf morgen um ${einstAktuell.sammlerStartUhrzeit} Uhr`;
   }
-  return `Startseite, taeglich ab ${einstAktuell.sammlerStartUhrzeit} Uhr (oder jederzeit per "Jetzt sammeln")`;
+  return `Suchbegriff-Liste, taeglich ab ${einstAktuell.sammlerStartUhrzeit} Uhr (oder jederzeit per "Jetzt suchen")`;
 }
 
 // Schritt 3: Warteschlange UND Suchbegriff-Liste beide leer? Dann hat der
@@ -184,11 +184,11 @@ function begriffeLesen() {
 // einstellungen.json wird bei Start von index.js/vision.js/web.js EINMALIG
 // per require() geladen (Konvention im ganzen Projekt) - eine Aenderung
 // wirkt fuer die meisten Werte deshalb erst nach einem pm2 restart (siehe
-// _hinweis in der Datei selbst). AUSNAHME (Punkt 2): automatikBetrieb,
-// quelleStartseiteAktiv und quelleAehnlichePinsAktiv liest der Sammler bei
-// JEDER Entscheidung frisch von der Platte (siehe index.js: liveEinstellungen)
-// - wirken also sofort. Die Oberflaeche liest hier ebenfalls immer frisch,
-// nicht aus dem gecachten require().
+// _hinweis in der Datei selbst). AUSNAHME (Punkt 2): automatikBetrieb und
+// quelleAehnlichePinsAktiv liest der Sammler bei JEDER Entscheidung frisch
+// von der Platte (siehe index.js: liveEinstellungen) - wirken also sofort.
+// Die Oberflaeche liest hier ebenfalls immer frisch, nicht aus dem
+// gecachten require().
 function einstellungenLesen() {
   return JSON.parse(fs.readFileSync(EINSTELLUNGEN_PFAD, 'utf8'));
 }
@@ -313,13 +313,12 @@ app.post('/api/prozess/:name/:aktion', (req, res) => {
   }
 });
 
-// 5e/Punkt 2: Automatikbetrieb + Quellen-Schalter - alle drei wirken sofort
+// 5e/Punkt 2: Automatikbetrieb + Quellen-Schalter - beide wirken sofort
 // ohne Neustart (siehe Kommentar bei einstellungenLesen()).
 app.get('/api/einstellungen', (req, res) => {
   const aktuell = einstellungenLesen();
   res.json({
     automatikBetrieb: aktuell.automatikBetrieb !== false,
-    quelleStartseiteAktiv: aktuell.quelleStartseiteAktiv !== false,
     quelleAehnlichePinsAktiv: aktuell.quelleAehnlichePinsAktiv !== false,
   });
 });
@@ -327,7 +326,6 @@ app.get('/api/einstellungen', (req, res) => {
 app.post('/api/einstellungen', (req, res) => {
   const aktuell = einstellungenLesen();
   if (typeof req.body.automatikBetrieb === 'boolean') aktuell.automatikBetrieb = req.body.automatikBetrieb;
-  if (typeof req.body.quelleStartseiteAktiv === 'boolean') aktuell.quelleStartseiteAktiv = req.body.quelleStartseiteAktiv;
   if (typeof req.body.quelleAehnlichePinsAktiv === 'boolean') aktuell.quelleAehnlichePinsAktiv = req.body.quelleAehnlichePinsAktiv;
   jsonAtomarSchreiben(EINSTELLUNGEN_PFAD, aktuell);
   res.json({ ok: true });

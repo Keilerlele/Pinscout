@@ -4,16 +4,23 @@
 // Zeit im Leerlauf (alle ~30s eine Pruefung, kein Browser offen) und wird
 // nur durch einen von drei Triggern aktiv: (1) ein wartender Warteschlangen-
 // Eintrag (manuelle Einzelsuche ueber die Oberflaeche), (2) der manuelle
-// "Jetzt sammeln"-Knopf, (3) die taeglich konfigurierte Startzeit
-// (sammlerStartUhrzeit) - dann NUR Startseite, kein begriffe.json-Suchlauf
-// mehr automatisch. Nach jedem Trigger wird der Browser wieder KOMPLETT
-// geschlossen. Die alte Endlos-Rotation (quellenRotation in quellen.js)
-// bleibt als Code stehen (fuer eine evtl. spaetere Reaktivierung), wird aber
-// hier nicht mehr aufgerufen. "Aehnliche Pins" ist weiterhin keine eigene
-// Rotations-Quelle, sondern wird (sofern quelleAehnlichePinsAktiv - per
-// Schritt 1.3 standardmaessig deaktiviert) direkt ausgeloest, sobald ein Pin
-// beim Vorfilter zu den obersten aehnlichePinsAnteil-Prozent seines Laufs
-// gehoert.
+// "Jetzt suchen"-Knopf, (3) die taeglich konfigurierte Startzeit
+// (sammlerStartUhrzeit). Nach jedem Trigger wird der Browser wieder
+// KOMPLETT geschlossen.
+//
+// Seit Schritt 4 (2026-10-13, siehe taeglichenLaufDurchfuehren): die
+// Startseite wird NIE mehr angefragt (Schritt 2, Nutzer-Entscheidung nach
+// dem 429-Ursachen-Test - die Startseite war erkennbar staerker geschuetzt
+// als Suchseiten). Stattdessen wird bei jedem "grossen" Lauf (Tagesplan/
+// manueller Knopf) ERST die Warteschlange, dann die Suchbegriff-Liste
+// (laengste nicht gesucht zuerst, begrenzte Scrolls pro Begriff)
+// abgearbeitet, bis das Tagesziel erreicht ist. "Aehnliche Pins" wird dabei
+// von zugeordneten Memes ausgeloest (neueste Zuordnung zuerst, gekappter
+// Anteil), NICHT mehr vom Rang innerhalb einer Suche (die alte, per
+// quelleAehnlichePinsAktiv abschaltbare Logik in batchVerarbeiten() bleibt
+// als totes Feature bestehen, falls spaeter doch wieder gebraucht). Die
+// alte Endlos-Rotation (quellenRotation in quellen.js) bleibt ebenfalls als
+// Code stehen, wird aber nirgends mehr aufgerufen.
 //
 // Beenden nur ueber "pm2 stop pinscout".
 
@@ -22,15 +29,15 @@ const path = require('path');
 const dbMod = require('./src/db');
 const { browserStarten, pruefeAngemeldet, PinterestGesperrtError, TageslimitErreichtError } = require('./src/browser');
 const { seiteMitschneiden, warte } = require('./src/mitschnitt');
-const { suchUrl, STARTSEITE_URL, pinDetailUrl, themaFuerBegriff } = require('./src/quellen');
+const { suchUrl, pinDetailUrl, themaFuerBegriff, flacheSucheListe } = require('./src/quellen');
 const { herzenSicherstellen, vorfilterAnwenden } = require('./src/pipeline');
 const { bildHerunterladenUndHashen, findeDuplikat } = require('./src/bild');
 const { rohSpeichern } = require('./src/ablage');
 const { log, fehler, durchlaufZusammenfassung } = require('./src/logger');
 
 const EINSTELLUNGEN_PFAD = path.join(__dirname, 'config', 'einstellungen.json');
+const BEGRIFFE_PFAD = path.join(__dirname, 'config', 'begriffe.json');
 const einstellungen = require('./config/einstellungen.json');
-const begriffeConfig = require('./config/begriffe.json');
 
 // Punkt 2: automatikBetrieb / quelleStartseiteAktiv / quelleAehnlichePinsAktiv
 // muessen OHNE Neustart wirken - die einmalig gecachte require()-Konstante
@@ -41,6 +48,34 @@ const begriffeConfig = require('./config/begriffe.json');
 function liveEinstellungen() {
   try { return JSON.parse(fs.readFileSync(EINSTELLUNGEN_PFAD, 'utf8')); }
   catch (e) { return einstellungen; }
+}
+
+// Schritt 4 (2026-10-13): die Suchbegriff-Liste ist jetzt der Haupt-Workflow
+// und wird jederzeit ueber die Oberflaeche bearbeitet (hinzufuegen/
+// entfernen/an-aus) - braucht deshalb denselben "immer frisch von der
+// Platte lesen"-Mechanismus wie liveEinstellungen() oben, sonst wuerde ein
+// neu eingetragener Begriff erst nach einem pm2 restart beruecksichtigt.
+function liveBegriffeConfig() {
+  try { return JSON.parse(fs.readFileSync(BEGRIFFE_PFAD, 'utf8')); }
+  catch (e) { return {}; }
+}
+
+// Schritt 4: Suchbegriffe aus der Liste, die am laengsten nicht gesucht
+// wurden zuerst (nie gesuchte Begriffe zaehlen als "am laengsten her" und
+// stehen damit ganz vorn). begriffeLetzteLaeufe() liefert "zuletzt gesucht
+// am" aus der laeufe-Tabelle (siehe db.js) - bewusst NICHT in begriffe.json
+// gespeichert, bleibt dadurch mit der Datei selbst unabhaengig synchron.
+function naechsteBegriffeNachAlter(conn, begriffeConfigAktuell) {
+  const aktive = flacheSucheListe(begriffeConfigAktuell);
+  const letzteLaeufe = dbMod.begriffeLetzteLaeufe(conn);
+  return aktive
+    .map((e) => ({ ...e, zuletztGesuchtAm: letzteLaeufe[e.begriff]?.zuletztGesuchtAm ?? null }))
+    .sort((a, b) => {
+      if (!a.zuletztGesuchtAm && !b.zuletztGesuchtAm) return 0;
+      if (!a.zuletztGesuchtAm) return -1;
+      if (!b.zuletztGesuchtAm) return 1;
+      return new Date(a.zuletztGesuchtAm) - new Date(b.zuletztGesuchtAm);
+    });
 }
 
 // Punkt 3: web.js setzt (prozessuebergreifend, ueber die gemeinsame DB) das
@@ -269,17 +304,19 @@ async function aehnlichePinsEinsammelnUndVerarbeiten({ conn, page, originPin }) 
 // begriffe.json-Rotation zu stammen - dann wird der Warteschlangen-Eintrag
 // mit der lauf_id verknuepft (fuer die Live-Fundzahl, siehe web.js) und am
 // Ende auf 'fertig' gesetzt.
-async function einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlangeId, zusatzAbbruchFn }) {
-  const quelle = quelleEintrag.typ === 'suche' ? 'suche' : 'startseite';
-  const suchbegriff = quelleEintrag.typ === 'suche' ? quelleEintrag.begriff : null;
-  // Home-Feed hat keinen Suchbegriff und damit keine bekannte Sprache.
-  const spracheBegriff = quelleEintrag.typ === 'suche' ? quelleEintrag.sprache : 'unbekannt';
-  const url = quelleEintrag.typ === 'suche' ? suchUrl(quelleEintrag.begriff) : STARTSEITE_URL;
+async function einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlangeId, zusatzAbbruchFn, maxScrolls }) {
+  // Schritt 4 (2026-10-13): Startseite komplett entfernt (siehe Schritt 2) -
+  // quelleEintrag.typ ist jetzt immer 'suche', egal ob aus Warteschlange
+  // oder Suchbegriff-Liste.
+  const quelle = 'suche';
+  const suchbegriff = quelleEintrag.begriff;
+  const spracheBegriff = quelleEintrag.sprache;
+  const url = suchUrl(quelleEintrag.begriff);
   const laufId = neueLaufId(quelle, suchbegriff);
-  // Rotation liefert thema schon mit (siehe quellen.js: flacheSucheListe) -
+  // Liste liefert thema schon mit (siehe quellen.js: flacheSucheListe) -
   // ein Warteschlangen-Eintrag kennt nur suchbegriff+sprache, deshalb hier
   // nachschlagen (Punkt 4a: "Bei Suchbegriff: ... und Thema").
-  const thema = quelleEintrag.thema ?? (suchbegriff ? themaFuerBegriff(begriffeConfig, suchbegriff) : null);
+  const thema = quelleEintrag.thema ?? themaFuerBegriff(liveBegriffeConfig(), suchbegriff);
 
   dbMod.laufAnlegen(conn, {
     lauf_id: laufId, quelle, suchbegriff, sprache: spracheBegriff, thema,
@@ -305,6 +342,7 @@ async function einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlan
       log,
       pruefeAbbruchFn: () => { pruefeAbbruch(conn); zusatzAbbruchFn?.(); },
       conn,
+      maxScrolls,
     });
     await pruefeAngemeldet(page); // Sicherheitsnetz: Session kann auch mitten im Scrollen ablaufen
 
@@ -367,78 +405,125 @@ async function einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlan
   }
 }
 
-// Schritt 1.2: alle aktuell wartenden Warteschlangen-Eintraege (manuell
-// ueber die Oberflaeche angestossene Einzelsuchen, TEIL 4/5a) nacheinander
-// abarbeiten, EIN Browser fuer alle (statt pro Eintrag neu zu oeffnen).
-// Bricht ein Eintrag per Nutzer-Abbruch ab, bleiben weitere wartende
-// Eintraege unangetastet stehen - der naechste Trigger (naechster Tag,
-// naechster Klick) versucht sie erneut.
-async function warteschlangeAbarbeiten(conn, page) {
-  let eintrag;
-  while ((eintrag = dbMod.warteschlangeNaechsterWartenderEintrag(conn))) {
-    const quelleEintrag = { typ: 'suche', begriff: eintrag.suchbegriff, sprache: eintrag.sprache };
-    try {
-      await einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlangeId: eintrag.id });
-    } catch (e) {
-      if (e instanceof LaufAbgebrochenError || e instanceof TageslimitErreichtError) {
-        log(`[warteschlange] Abgebrochen (${e.message}) - verbleibende Eintraege bleiben in der Warteschlange stehen.`);
-        return;
-      }
-      throw e; // echter Fehler ODER PinterestGesperrtError - von haupt() behandelt
-    }
-  }
-}
-
-// Schritt 1.2: der taegliche (oder manuell angestossene) Startseiten-Lauf.
-// Wiederholt einenDurchlaufAusfuehren() mit quelle=startseite, bis entweder
-// sammlerZielMemesProTag NEU heruntergeladene (nicht: Werbung/Duplikat/schon
-// bekannte) Pins erreicht sind, oder sammlerMaxLaufzeitMinuten seit Start
-// vergangen sind - je nachdem, was zuerst eintritt.
+// Schritt 4 (2026-10-13, ersetzt den alten Startseiten-Tagesplan aus
+// Schritt 1.2 komplett - Startseite bleibt per Schritt 2 dauerhaft aus):
+// der taegliche (oder manuell angestossene) Such-Lauf. Ablauf (Nutzer-
+// Vorgabe): 1) ERST die komplette Warteschlange, in der Reihenfolge des
+// Nutzers, OHNE Scroll-Kappung (der Nutzer hat den Begriff bewusst
+// einzeln angefordert). 2) Reicht das noch nicht fuer sammlerZielMemesProTag,
+// Suchbegriffe aus der Liste - am laengsten nicht gesuchte zuerst, JEWEILS
+// mit maxScrollsProSuchbegriff gekappt, damit nicht ein einziger Begriff
+// das ganze Zeitbudget verbraucht, bevor der naechste ueberhaupt drankommt.
+// 3) Nach jedem Durchlauf ein kleiner, gekappter Anteil "Aehnliche Pins"
+// (siehe evtlAehnlichePinsEinschieben unten).
 //
-// Notbremse 2a (nach dem echten HTTP-429-Vorfall vom 2026-10-06 eingefuehrt):
-// ein Durchlauf OHNE einen einzigen heruntergeladenen Pin loeste vorher
-// SOFORT den naechsten aus - 26 leere Durchlaeufe in 16 Minuten waren die
-// Ursache des Vorfalls. Jetzt: nach jedem leeren Durchlauf eine Pause
-// (sammlerLeerBackoffMinuten, eskalierend), nach sammlerLeerDurchlaufAbbruch
-// leeren Durchlaeufen IN FOLGE wird der Tageslauf sauber beendet statt
-// weiterzumachen (wahrscheinlichste Ursachen: leerer Feed, Drosselung,
-// Login-Problem - alle drei sollten NICHT zu minutenlangem Dauerfeuer fuehren).
-async function startseitenLaufMitZielUndZeitlimit({ conn, page, live }) {
+// Notbremse 2a (nach dem echten HTTP-429-Vorfall vom 2026-10-06 eingefuehrt,
+// unveraendert uebernommen): ein Durchlauf OHNE einen einzigen
+// heruntergeladenen Pin loeste vorher SOFORT den naechsten aus - 26 leere
+// Durchlaeufe in 16 Minuten waren die Ursache des Vorfalls. Jetzt: nach
+// jedem leeren Durchlauf eine Pause (sammlerLeerBackoffMinuten,
+// eskalierend), nach sammlerLeerDurchlaufAbbruch leeren Durchlaeufen IN
+// FOLGE wird der Tageslauf sauber beendet statt weiterzumachen.
+// nurWarteschlange (Schritt 4): wenn dieser Lauf NUR durch einen einzelnen
+// wartenden Warteschlangen-Eintrag ausgeloest wurde (nicht durch den
+// Tagesplan/manuellen Knopf), wird NUR die Warteschlange abgearbeitet,
+// OHNE danach in die Suchbegriff-Liste weiterzugehen - genau wie vor
+// Schritt 4 (Notbremse 2d: die Warteschlange ist von der "1x/Tag"-Grenze
+// bewusst ausgenommen, DARF aber deshalb auch nicht nebenbei einen
+// kompletten Listen-Durchlauf auslösen, nur weil ein einzelner Begriff
+// eingetragen wurde).
+async function taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange }) {
   const startZeitpunkt = Date.now();
   let gesamtHeruntergeladen = 0;
   let leerHintereinander = 0;
+  let suchDurchlaeufe = 0;
+  let aehnlicheDurchlaeufe = 0;
   const backoffStufen = live.sammlerLeerBackoffMinuten ?? [5, 15, 60];
   const abbruchSchwelle = live.sammlerLeerDurchlaufAbbruch ?? 3;
-  while (gesamtHeruntergeladen < live.sammlerZielMemesProTag) {
-    try {
+  const maxScrollsProBegriff = live.maxScrollsProSuchbegriff ?? 8;
+  const aehnlicheMaxAnteil = live.aehnlichePinsAusZugeordnetenAnteil ?? 0.2;
+
+  // Kappung ist eine Approximation ueber die ANZAHL Durchlaeufe, nicht die
+  // exakte Seitenaufruf-Zahl (beide Durchlauf-Arten verbrauchen eine
+  // vergleichbare Groessenordnung an Seitenaufrufen pro Durchlauf) - fuer
+  // "hoechstens ~20% der Seitenaufrufe" reicht das, exakte Zaehlung waere
+  // deutlich komplexer fuer denselben praktischen Nutzen.
+  async function evtlAehnlichePinsEinschieben() {
+    while (aehnlicheDurchlaeufe < (suchDurchlaeufe + aehnlicheDurchlaeufe) * aehnlicheMaxAnteil) {
       pruefeZeitlimit(startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
-      const ergebnis = await einenDurchlaufAusfuehren({
-        conn, page,
-        quelleEintrag: { typ: 'startseite' },
-        warteschlangeId: null,
-        zusatzAbbruchFn: () => pruefeZeitlimit(startZeitpunkt, live.sammlerMaxLaufzeitMinuten),
-      });
-      gesamtHeruntergeladen += ergebnis.heruntergeladenAnzahl;
-      if (ergebnis.heruntergeladenAnzahl === 0) {
-        leerHintereinander++;
-        if (leerHintereinander >= abbruchSchwelle) {
-          log(`[start] ${leerHintereinander} leere Durchlaeufe in Folge - Tageslauf wird beendet (moegliche Ursachen: Feed gerade leer, Drosselung, Login-Problem). Insgesamt ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute.`);
-          return;
-        }
-        const wartenMin = backoffStufen[Math.min(leerHintereinander - 1, backoffStufen.length - 1)];
-        log(`[start] Durchlauf ohne neuen Pin (${leerHintereinander}/${abbruchSchwelle} leer in Folge) - warte ${wartenMin} Minuten vor dem naechsten Versuch.`);
-        await warteUnterbrechbar(conn, wartenMin * 60000, startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
-      } else {
-        leerHintereinander = 0;
-        log(`[start] Startseiten-Lauf: ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute heruntergeladen.`);
-      }
-    } catch (e) {
-      if (e instanceof LaufAbgebrochenError || e instanceof TageslimitErreichtError) {
-        log(`[start] Startseiten-Lauf beendet (${e.message}) - insgesamt ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute.`);
-        return;
-      }
-      throw e; // echter Fehler ODER PinterestGesperrtError - vom Aufrufer (haupt()) behandelt
+      const ziel = dbMod.naechsterZugeordneterFuerAehnliche(conn);
+      if (!ziel) return; // keine neu zugeordneten Pins (mehr) uebrig
+      await aehnlichePinsEinsammelnUndVerarbeiten({ conn, page, originPin: { pin_id: ziel.pin_id, suchbegriff: ziel.suchbegriff } });
+      dbMod.aehnlicheAusgeloestSetzen(conn, ziel.pin_id);
+      aehnlicheDurchlaeufe++;
     }
+  }
+
+  // Gibt false zurueck, wenn der ganze Tageslauf beendet werden soll
+  // (Abbruchschwelle erreicht), sonst true (naechster Eintrag/Begriff).
+  async function einenEintragAbarbeiten(quelleEintrag, warteschlangeId, maxScrolls) {
+    const ergebnis = await einenDurchlaufAusfuehren({
+      conn, page, quelleEintrag, warteschlangeId, maxScrolls,
+      zusatzAbbruchFn: () => pruefeZeitlimit(startZeitpunkt, live.sammlerMaxLaufzeitMinuten),
+    });
+    suchDurchlaeufe++;
+    gesamtHeruntergeladen += ergebnis.heruntergeladenAnzahl;
+    if (ergebnis.heruntergeladenAnzahl === 0) {
+      leerHintereinander++;
+      if (leerHintereinander >= abbruchSchwelle) {
+        log(`[start] ${leerHintereinander} leere Durchlaeufe in Folge - Tageslauf wird beendet (moegliche Ursachen: Feed gerade leer, Drosselung, Login-Problem). Insgesamt ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute.`);
+        return false;
+      }
+      const wartenMin = backoffStufen[Math.min(leerHintereinander - 1, backoffStufen.length - 1)];
+      log(`[start] Durchlauf ohne neuen Pin (${leerHintereinander}/${abbruchSchwelle} leer in Folge) - warte ${wartenMin} Minuten vor dem naechsten Versuch.`);
+      await warteUnterbrechbar(conn, wartenMin * 60000, startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
+    } else {
+      leerHintereinander = 0;
+      log(`[start] ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute heruntergeladen.`);
+    }
+    await evtlAehnlichePinsEinschieben();
+    return true;
+  }
+
+  try {
+    // 1. Warteschlange komplett zuerst, in Nutzer-Reihenfolge - UNABHAENGIG
+    // vom Tagesziel (Nutzer-Vorgabe: "zuerst ALLE Eintraege der
+    // Warteschlange", das Tagesziel entscheidet erst danach, ob noch die
+    // Liste folgt - genau wie vor Schritt 4 bei warteschlangeAbarbeiten()).
+    let wartenderEintrag;
+    while ((wartenderEintrag = dbMod.warteschlangeNaechsterWartenderEintrag(conn))) {
+      pruefeZeitlimit(startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
+      const weiter = await einenEintragAbarbeiten(
+        { typ: 'suche', begriff: wartenderEintrag.suchbegriff, sprache: wartenderEintrag.sprache },
+        wartenderEintrag.id,
+        null, // keine Scroll-Kappung - der Nutzer hat diesen Begriff bewusst einzeln angefordert
+      );
+      if (!weiter) return;
+    }
+
+    // 2. Suchbegriff-Liste, am laengsten nicht gesucht zuerst, gekappte Scrolls.
+    if (!nurWarteschlange && gesamtHeruntergeladen < live.sammlerZielMemesProTag) {
+      const reihenfolge = naechsteBegriffeNachAlter(conn, liveBegriffeConfig());
+      if (!reihenfolge.length) {
+        log('[start] Warteschlange UND Suchbegriff-Liste sind leer - nichts mehr zu tun.');
+      }
+      for (const eintrag of reihenfolge) {
+        if (gesamtHeruntergeladen >= live.sammlerZielMemesProTag) break;
+        pruefeZeitlimit(startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
+        const weiter = await einenEintragAbarbeiten(
+          { typ: 'suche', begriff: eintrag.begriff, sprache: eintrag.sprache, thema: eintrag.thema },
+          null,
+          maxScrollsProBegriff,
+        );
+        if (!weiter) return;
+      }
+    }
+  } catch (e) {
+    if (e instanceof LaufAbgebrochenError || e instanceof TageslimitErreichtError) {
+      log(`[start] Lauf beendet (${e.message}) - insgesamt ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute.`);
+      return;
+    }
+    throw e; // echter Fehler ODER PinterestGesperrtError - vom Aufrufer (haupt()) behandelt
   }
   log(`[start] Tagesziel erreicht: ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute heruntergeladen.`);
 }
@@ -495,30 +580,22 @@ async function haupt() {
     const live = liveEinstellungen();
     const wartenderEintrag = dbMod.warteschlangeNaechsterWartenderEintrag(conn);
     const manuellAngefordert = dbMod.istManuellerStartAngefordert(conn);
-    // Notbremse 2d: "max. 1 Tageslauf pro Tag (+ manuelle Starts zaehlen
-    // mit)" - ein manueller Klick darf NICHT mehr zusaetzlich zum
-    // automatischen Tagesplan-Lauf feuern (das war vorher bewusst erlaubt,
-    // wird jetzt auf Nutzer-Vorgabe hin eingeschraenkt).
+    // Notbremse 2d: "max. 1 (grosser) Tageslauf pro Tag (+ manuelle Starts
+    // zaehlen mit)". Ein einzelner wartender Warteschlangen-Eintrag ist
+    // davon AUSGENOMMEN (wie schon vor Schritt 4) - loest IMMER sofort einen
+    // Lauf aus, aber NUR fuer die Warteschlange, OHNE danach in die
+    // Suchbegriff-Liste weiterzugehen (siehe taeglichenLaufDurchfuehren:
+    // nurWarteschlange), sonst waere die Warteschlange an Tagen mit bereits
+    // gelaufenem Tagesplan nutzlos.
     const heuteSchonGelaufen = dbMod.istHeutigerSammlerLaufSchonGestartet(conn);
     if (manuellAngefordert && heuteSchonGelaufen) {
       dbMod.manuellenStartZuruecksetzen(conn);
-      log('[start] Manueller Start ignoriert - heute ist bereits ein Startseiten-Lauf gelaufen (max. 1 pro Tag, siehe Notbremse 2d).');
+      log('[start] Manueller Start ignoriert - heute ist bereits ein Lauf gelaufen (max. 1 pro Tag, siehe Notbremse 2d).');
     }
-    // Schritt 2 (2026-10-13, Nutzer-Entscheidung "Startseite bleibt
-    // komplett aus"): quelleStartseiteAktiv gate jetzt auch fuer den
-    // manuellen Knopf, nicht nur fuer den automatischen Tagesplan - vorher
-    // konnte "Jetzt sammeln" die Startseite IMMER ausloesen, unabhaengig von
-    // diesem Schalter (echte Luecke, siehe CLAUDE.md). quelleStartseiteAktiv
-    // steht auf false, bis Schritt 3/4 den manuellen Knopf UND den
-    // Tagesplan komplett auf die neue Warteschlange/Liste-Logik umstellen
-    // (dann wird dieser ganze Trigger + STARTSEITE_URL entfernt statt nur
-    // abgeschaltet).
-    const startseiteTrigger = !heuteSchonGelaufen && live.quelleStartseiteAktiv !== false
-      && (manuellAngefordert || (
-        live.automatikBetrieb !== false && zeitplanErreicht(live.sammlerStartUhrzeit)
-      ));
+    const grosserLaufTrigger = !heuteSchonGelaufen
+      && (manuellAngefordert || (live.automatikBetrieb !== false && zeitplanErreicht(live.sammlerStartUhrzeit)));
 
-    if (!wartenderEintrag && !startseiteTrigger) {
+    if (!wartenderEintrag && !grosserLaufTrigger) {
       await warte(30000); // Leerlauf - kein Browser offen
       continue;
     }
@@ -528,11 +605,9 @@ async function haupt() {
     // dadurch nicht ignoriert, loest aber auch keinen dritten Lauf aus.
     if (manuellAngefordert) dbMod.manuellenStartZuruecksetzen(conn);
 
-    const grund = wartenderEintrag
-      ? `Warteschlangen-Eintrag "${wartenderEintrag.suchbegriff}"`
-      : manuellAngefordert
-        ? 'manueller Start ueber die Web-UI'
-        : `Tagesplan (${live.sammlerStartUhrzeit})`;
+    const grund = grosserLaufTrigger
+      ? (manuellAngefordert ? 'manueller Start ueber die Web-UI' : `Tagesplan (${live.sammlerStartUhrzeit})`)
+      : `Warteschlangen-Eintrag "${wartenderEintrag.suchbegriff}"`;
     log(`[start] Trigger: ${grund} - oeffne Browser.`);
 
     let harterStopp = false;
@@ -545,16 +620,12 @@ async function haupt() {
       // OHNE dass die 24h-Sperre gesetzt wurde). Schritt 2 (2026-10-13):
       // browserStarten() navigiert selbst nirgendwo mehr hin (keine
       // Startseite mehr) - der erste echte Seitenaufruf (Login-Check
-      // inklusive) ist jetzt der erste echte Suchlauf-Aufruf weiter unten
-      // (warteschlangeAbarbeiten/taeglichenLaufDurchfuehren).
+      // inklusive) ist jetzt der erste echte Suchlauf-Aufruf in
+      // taeglichenLaufDurchfuehren().
       const gestartet = await browserStarten();
       browser = gestartet.browser;
       const page = gestartet.page;
-      if (wartenderEintrag) {
-        await warteschlangeAbarbeiten(conn, page);
-      } else {
-        await startseitenLaufMitZielUndZeitlimit({ conn, page, live });
-      }
+      await taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange: !grosserLaufTrigger });
       fehlerHintereinander = 0;
     } catch (e) {
       if (e instanceof PinterestGesperrtError) {

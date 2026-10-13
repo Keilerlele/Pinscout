@@ -149,6 +149,12 @@ function migrationenAnwenden(db) {
     // bis der Nutzer die Sprache ueber den Sprach-Button bestaetigt/korrigiert
     // (siehe web.js: POST /api/meme/:id/sprache setzt sie dabei zurueck).
     ['sprache_pruefen', 'INTEGER DEFAULT 0'],
+    // Schritt 4 (2026-10-13): "Aehnliche Pins" wird jetzt von zugeordneten
+    // Memes ausgeloest (siehe index.js: naechsteZugeordnetenFuerAehnliche),
+    // nicht mehr nur vom Rang innerhalb einer Suche. Markiert, welche
+    // zugeordneten Pins dafuer schon einmal verwendet wurden, damit der
+    // taegliche Lauf nicht denselben zugeordneten Pin jeden Tag erneut nimmt.
+    ['aehnliche_ausgeloest', 'INTEGER DEFAULT 0'],
   ];
   for (const [name, typ] of neueSpalten) {
     if (!vorhandeneSpalten.includes(name)) {
@@ -582,6 +588,25 @@ function begriffeLetzteLaeufe(db) {
   return nachBegriff;
 }
 
+// Schritt 4 (2026-10-13): naechster Pin fuer "Aehnliche Pins", ausgeloest
+// von Memes, die der Nutzer bereits zugeordnet hat - NICHT mehr vom Rang
+// innerhalb einer Suche (das war die alte, per quelleAehnlichePinsAktiv
+// abschaltbare Logik, bleibt als totes Feature bestehen). Neueste
+// Zuordnung zuerst, jeder Pin wird dafuer nur EINMAL verwendet (siehe
+// aehnliche_ausgeloest, Migration oben) - sonst wuerde der taegliche Lauf
+// immer wieder denselben, laengst zugeordneten Pin nehmen.
+function naechsterZugeordneterFuerAehnliche(db) {
+  return db.prepare(`
+    SELECT pin_id, suchbegriff FROM pins
+    WHERE verwendet = 1 AND aehnliche_ausgeloest = 0
+    ORDER BY entschieden_am DESC LIMIT 1
+  `).get();
+}
+
+function aehnlicheAusgeloestSetzen(db, pinId) {
+  db.prepare('UPDATE pins SET aehnliche_ausgeloest = 1 WHERE pin_id = ?').run(pinId);
+}
+
 // ============================================================
 // Schritt 2 - Bilderkennung (Teil 1) + Endbewertung (Teil 3/4)
 // ============================================================
@@ -925,6 +950,8 @@ module.exports = {
   pinsAnzahlFuerLauf,
   begriffeStatistiken,
   begriffeLetzteLaeufe,
+  naechsterZugeordneterFuerAehnliche,
+  aehnlicheAusgeloestSetzen,
   statusSetzen,
   herzenUndPunkteSetzen,
   phashSetzen,

@@ -96,7 +96,13 @@ function pinNormalisieren(rohPin, quelle, suchbegriff, spracheBegriff, laufId) {
 // hat - das unterbricht die Schleife SOFORT (naechster Scroll-Schritt kommt
 // nie), statt bis zum Ziel/Timeout weiterzulaufen. Bereits gespeicherte Pins
 // bleiben unangetastet (speichernFn hat sie schon in die DB geschrieben).
-async function seiteMitschneiden({ page, url, quelle, suchbegriff, spracheBegriff, laufId, ziel, einstellungen, speichernFn, log, pruefeAbbruchFn, conn }) {
+// maxScrolls (Schritt 4, optional): begrenzt die Scroll-Schritte auf diesem
+// EINEN Aufruf, unabhaengig von ziel/maxScrollVersucheOhneNeuePins - fuer
+// den taeglichen Lauf ueber mehrere Suchbegriffe (siehe index.js:
+// taeglichenLaufDurchfuehren), damit ein einzelner Begriff nicht das ganze
+// Zeitbudget/Tagesziel fuer sich allein verbraucht, bevor der naechste
+// Begriff ueberhaupt an die Reihe kommt.
+async function seiteMitschneiden({ page, url, quelle, suchbegriff, spracheBegriff, laufId, ziel, einstellungen, speichernFn, log, pruefeAbbruchFn, conn, maxScrolls }) {
   const gesehenePinIds = new Set();
   let neuGespeichert = 0;
 
@@ -131,8 +137,14 @@ async function seiteMitschneiden({ page, url, quelle, suchbegriff, spracheBegrif
 
     let versucheOhneNeue = 0;
     let letzterStand = 0;
-    while (neuGespeichert < ziel && versucheOhneNeue < einstellungen.maxScrollVersucheOhneNeuePins) {
+    let scrollSchritte = 0;
+    while (
+      neuGespeichert < ziel
+      && versucheOhneNeue < einstellungen.maxScrollVersucheOhneNeuePins
+      && (maxScrolls == null || scrollSchritte < maxScrolls)
+    ) {
       pruefeAbbruchFn?.();
+      scrollSchritte++;
       scrollSchrittZaehlen(conn, einstellungen);
       await page.mouse.wheel(0, 1800 + Math.random() * 800);
       const pause = zufaelligeWartezeit(einstellungen.scrollPauseMinMs, einstellungen.scrollPauseMaxMs);
