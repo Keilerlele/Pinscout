@@ -151,6 +151,10 @@ app.get('/api/kopf', (req, res) => {
     // aktiver Sperrverdacht/ein erreichtes Tageslimit in der Oberflaeche
     // sofort sichtbar ist, nicht nur in "pm2 logs".
     pinterestSperre: dbMod.pinterestSperrStatus(conn),
+    // Punkt 5 (allgemeine Schleifenwaechter): dauerhafter, DB-gestuetzter
+    // Stopp - MUSS in der Oberflaeche sichtbar sein, sonst merkt niemand,
+    // dass der Sammler angehalten hat (kein automatischer Neustart-Versuch).
+    waechter: dbMod.waechterStatus(conn),
     seitenaufrufeHeute: dbMod.seitenaufrufeHeute(conn),
     sammlerMaxSeitenaufrufeProTag: einstAktuell.sammlerMaxSeitenaufrufeProTag,
     statistiken: dbMod.kopfstatistiken(conn),
@@ -328,6 +332,15 @@ app.post('/api/einstellungen', (req, res) => {
   if (typeof req.body.automatikBetrieb === 'boolean') aktuell.automatikBetrieb = req.body.automatikBetrieb;
   if (typeof req.body.quelleAehnlichePinsAktiv === 'boolean') aktuell.quelleAehnlichePinsAktiv = req.body.quelleAehnlichePinsAktiv;
   jsonAtomarSchreiben(EINSTELLUNGEN_PFAD, aktuell);
+  res.json({ ok: true });
+});
+
+// Punkt 5 (allgemeine Schleifenwaechter): explizites Zuruecksetzen - der
+// Sammler haelt sonst DAUERHAFT an (kein automatischer Neustart-Versuch,
+// Nutzer-Vorgabe). Nur der Zustand wird zurueckgesetzt, nicht die Zaehler
+// selbst (die verfallen ohnehin mit dem naechsten Stunden-/Minuten-Eimer).
+app.post('/api/waechter/zuruecksetzen', (req, res) => {
+  dbMod.waechterZuruecksetzen(conn);
   res.json({ ok: true });
 });
 
