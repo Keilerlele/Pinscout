@@ -20,6 +20,13 @@ const { weicheMarkierungen } = require('./src/klassifizierung');
 const einstellungen = require('./config/einstellungen.json');
 const rangPunkteConfig = require('./config/rang_punkte.json');
 
+// Punkt 3: feste Mindest-Herzen-Grenzen je erkannter Bildsprache, siehe
+// db.js: memesBedingungenBauen/kopfstatistiken + endbewertung.js fuer die
+// gleiche Grenze direkt nach der Bilderkennung.
+function herzenGrenzen() {
+  return { de: einstellungen.mindestHerzenDeutsch, en: einstellungen.mindestHerzenEnglisch };
+}
+
 const EINSTELLUNGEN_PFAD = path.join(__dirname, 'config', 'einstellungen.json');
 const BEGRIFFE_PFAD = path.join(__dirname, 'config', 'begriffe.json');
 
@@ -157,7 +164,7 @@ app.get('/api/kopf', (req, res) => {
     waechter: dbMod.waechterStatus(conn),
     seitenaufrufeHeute: dbMod.seitenaufrufeHeute(conn),
     sammlerMaxSeitenaufrufeProTag: einstAktuell.sammlerMaxSeitenaufrufeProTag,
-    statistiken: dbMod.kopfstatistiken(conn),
+    statistiken: dbMod.kopfstatistiken(conn, herzenGrenzen()),
     heute: dbMod.heuteStatistiken(conn),
     themenZaehler: dbMod.themenZaehler(conn),
   });
@@ -435,14 +442,14 @@ app.get('/api/memes', (req, res) => {
   const limit = Math.max(1, Math.min(100, Number(q.limit) || einstellungen.webSeitenGroesse));
   const offset = Math.max(0, Number(q.offset) || 0);
   const filter = filterAusQuery(q);
-  const zeilen = dbMod.memesAbfragen(conn, { sort: q.sort, filter, limit, offset });
+  const zeilen = dbMod.memesAbfragen(conn, { sort: q.sort, filter, limit, offset, grenzen: herzenGrenzen() });
   res.json({ memes: zeilen.map(memeFuersFrontendFormen), hatMehr: zeilen.length === limit });
 });
 
 // TEIL 5 (Durchgeh-Modus): exakte Restzahl fuer denselben Filter, ohne die
 // Memes selbst zu laden.
 app.get('/api/memes/anzahl', (req, res) => {
-  res.json({ anzahl: dbMod.memesAnzahl(conn, { filter: filterAusQuery(req.query) }) });
+  res.json({ anzahl: dbMod.memesAnzahl(conn, { filter: filterAusQuery(req.query), grenzen: herzenGrenzen() }) });
 });
 
 app.get('/bild/:id', (req, res) => {

@@ -1,1 +1,18 @@
-{}
+{
+  "Familiy": {
+    "en": [
+      {
+        "begriff": "Funny Family Memes",
+        "aktiv": true
+      }
+    ]
+  },
+  "Relatable": {
+    "en": [
+      {
+        "begriff": "funny relatable memes",
+        "aktiv": true
+      }
+    ]
+  }
+}

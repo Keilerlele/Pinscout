@@ -31,6 +31,15 @@ function stufeFuerHerzen(herzen, sprache, rangPunkteConfig) {
   return Math.min(4, Math.max(1, Math.ceil(herzen / bandbreite) || 1));
 }
 
+// Punkt 3 (2026-10-13): feste Mindest-Herzen-Grenze je erkannter
+// Bildsprache, IMMER aktiv. 'unklar' faellt auf die englische (hoehere)
+// Grenze - Nutzer-Vorgabe, da ohne gesicherte Sprache das strengere Kriterium
+// gilt. Alles andere (inkl. 'de'/'keine'/unerwartete Werte) auf die deutsche
+// Grenze, gleiche Rueckfall-Konvention wie stufeFuerHerzen().
+function mindestHerzenFuerSprache(sprache, einstellungen) {
+  return (sprache === 'en' || sprache === 'unklar') ? einstellungen.mindestHerzenEnglisch : einstellungen.mindestHerzenDeutsch;
+}
+
 // Teil 3: jeder frische Kandidat (status='vorgemerkt', tags_json gesetzt,
 // punkte_vorlaeufig=1 - noch nicht final bewertet) bekommt direkt seine
 // Stufe. Schritt 1.3: zusaetzlich ein Abzug von 1 Stufe pro zutreffender
@@ -44,11 +53,12 @@ function endbewertungDurchfuehren(conn, einstellungen, rangPunkteConfig, log) {
   let bewertet = 0;
   let herzenAbgelehnt = 0;
   for (const pin of kandidaten) {
-    // Schritt 1.3: der Herzen-Vorfilter ist standardmaessig AUS (wenig
-    // Herzen landet jetzt einfach auf einer niedrigen Stufe statt hart
-    // ausgeschlossen zu werden) - dieser Re-Check greift deshalb nur, wenn
-    // der Nutzer herzenVorfilterAktiv ueber die Oberflaeche wieder einschaltet.
-    if (einstellungen.herzenVorfilterAktiv && pin.herzen < einstellungen.vorfilterMindestHerzen) {
+    // Punkt 3: feste, sprachbasierte Mindest-Herzen-Grenze - IMMER aktiv
+    // (ersetzt den alten, nur per herzenVorfilterAktiv zuschaltbaren
+    // Re-Check). Erst JETZT (nach der Bilderkennung) ist die Bildsprache
+    // bekannt, der grobe sprachfreie Vorfilter in pipeline.js nutzt deshalb
+    // nur die niedrigere der beiden Grenzen.
+    if (pin.herzen < mindestHerzenFuerSprache(pin.sprache_im_bild, einstellungen)) {
       db.statusSetzen(conn, pin.pin_id, 'zu_wenig_herzen');
       herzenAbgelehnt++;
       continue;
@@ -67,7 +77,7 @@ function endbewertungDurchfuehren(conn, einstellungen, rangPunkteConfig, log) {
   }
 
   if (bewertet) log(`[endbewertung] ${bewertet} Pin(s) direkt nach Herzen+Sprache bewertet (Stufe 1-10, inkl. Abzug fuer weiche Markierungen).`);
-  if (herzenAbgelehnt) log(`[endbewertung] ${herzenAbgelehnt} Pin(s) unter der Herzen-Untergrenze (${einstellungen.vorfilterMindestHerzen}) auf zu_wenig_herzen zurueckgestuft (herzenVorfilterAktiv=true).`);
+  if (herzenAbgelehnt) log(`[endbewertung] ${herzenAbgelehnt} Pin(s) unter der sprachbasierten Mindest-Herzen-Grenze (de ${einstellungen.mindestHerzenDeutsch} / en+unklar ${einstellungen.mindestHerzenEnglisch}) auf zu_wenig_herzen zurueckgestuft.`);
   return { bewertet, herzenAbgelehnt };
 }
 
@@ -90,4 +100,4 @@ function ablageDurchfuehren(conn, einstellungen, log) {
   return verschoben;
 }
 
-module.exports = { endbewertungDurchfuehren, ablageDurchfuehren, stufeFuerHerzen };
+module.exports = { endbewertungDurchfuehren, ablageDurchfuehren, stufeFuerHerzen, mindestHerzenFuerSprache };

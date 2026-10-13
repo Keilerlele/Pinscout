@@ -409,6 +409,7 @@ async function kopfLaden() {
     ${limitRest != null ? `<span>Seitenaufrufe-Tageslimit: <b>${limitRest}</b> von ${d.sammlerMaxSeitenaufrufeProTag} übrig</span>` : ''}
     ${d.pinterestSperre && d.pinterestSperre.gesperrt ? `<span class="warnteil">⛔ Pinterest gesperrt (noch ${d.pinterestSperre.verbleibendMinuten} Min.)</span>` : '<span>✓ Pinterest-Zugriff frei</span>'}
     ${d.statistiken && d.statistiken.sprachePruefen ? `<span class="warnteil">🌐 ${d.statistiken.sprachePruefen} Sprache prüfen</span>` : ''}
+    ${d.statistiken && d.statistiken.herzenZuWenig ? `<span>${d.statistiken.herzenZuWenig} unter Mindest-Herzen ausgeblendet</span>` : ''}
   `;
   document.getElementById('themenzeile').innerHTML = d.themenZaehler.map(t => `<span>${t.thema || '(ohne Thema)'} ${t.n}</span>`).join('') || '(noch keine angenommenen Memes)';
   // Punkt 4: "Sprache pruefen"-Chip in der Filterleiste - nur sichtbar, wenn

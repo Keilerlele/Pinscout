@@ -869,7 +869,16 @@ function pinAngenommenSetzen(db, pinId, dateipfad) {
 // zusaetzlich dateipfad IS NOT NULL - Pins ohne Datei (siehe vision.js-
 // Fehlermeldung "kein dateipfad gesetzt") warten in Wahrheit auf nichts,
 // die wuerden die Anzeige sonst unehrlich hochtreiben.
-function kopfstatistiken(db) {
+// Punkt 3: SQL-Fragment fuer "unter der sprachbasierten Mindest-Herzen-
+// Grenze" - gemeinsam fuer kopfstatistiken() (Zaehler) und
+// memesBedingungenBauen() (Ausblenden), damit beide nie auseinanderlaufen.
+// Platzhalter-Reihenfolge: erst die englische/unklare Grenze, dann die
+// deutsche (siehe CASE-Reihenfolge).
+function herzenUnterGrenzeSql() {
+  return `herzen < CASE WHEN sprache_im_bild IN ('en','unklar') THEN ? ELSE ? END`;
+}
+
+function kopfstatistiken(db, grenzen) {
   const zaehlen = (sql, ...params) => db.prepare(sql).get(...params).n;
   return {
     gesammelt: zaehlen(`SELECT COUNT(*) as n FROM pins WHERE status = 'gesammelt'`),
@@ -889,6 +898,16 @@ function kopfstatistiken(db) {
       SELECT COUNT(*) as n FROM pins
       WHERE status = 'angenommen' AND aussortiert = 0 AND verwendet = 0 AND sprache_pruefen = 1
     `),
+    // Punkt 3 (2026-10-13): bereits angenommene, noch nicht durchgesehene
+    // Pins, die unter die NEUEN festen Mindest-Herzen-Grenzen fallen - werden
+    // aus dem Raster ausgeblendet (siehe memesBedingungenBauen), aber nicht
+    // geloescht. Fuer die "Heute"-Zeile, damit nachvollziehbar bleibt, warum
+    // die sichtbare Anzahl kleiner ist als "angenommen".
+    herzenZuWenig: zaehlen(`
+      SELECT COUNT(*) as n FROM pins
+      WHERE status = 'angenommen' AND aussortiert = 0 AND verwendet = 0 AND schon_verwendet = 0
+        AND ${herzenUnterGrenzeSql()}
+    `, grenzen.en, grenzen.de),
   };
 }
 
@@ -948,7 +967,7 @@ const SORT_SPALTEN = {
 
 // Gemeinsame WHERE-Bedingungen fuer memesAbfragen UND memesAnzahl (Durchgeh-
 // Modus, TEIL 5) - an einer Stelle gepflegt, damit beide niemals auseinanderlaufen.
-function memesBedingungenBauen(filter = {}) {
+function memesBedingungenBauen(filter = {}, grenzen) {
   const bedingungen = [`status = 'angenommen'`, `aussortiert = 0`];
   const params = [];
   if (filter.nurUnbenutzt) bedingungen.push(`verwendet = 0 AND schon_verwendet = 0`);
@@ -961,6 +980,10 @@ function memesBedingungenBauen(filter = {}) {
   // Schritt B3: gezielt NUR die Pins zeigen, die noch eine Sprach-
   // Bestaetigung brauchen (siehe B1: sprache_pruefen).
   if (filter.spracheProblem) bedingungen.push(`sprache_pruefen = 1`);
+  // Punkt 3 (2026-10-13): schon gesammelte, noch nicht durchgesehene Pins
+  // unter der NEUEN Mindest-Herzen-Grenze ausblenden (nicht loeschen) - siehe
+  // kopfstatistiken() fuer den dazugehoerigen Zaehler.
+  if (grenzen) { bedingungen.push(`NOT (${herzenUnterGrenzeSql()})`); params.push(grenzen.en, grenzen.de); }
   return { bedingungen, params };
 }
 
@@ -985,8 +1008,8 @@ function memesNachGelerntSortieren(db, bedingungen, params, limit, offset) {
 
 // Das Raster: angenommene, nicht aussortierte Memes, gefiltert+sortiert+
 // paginiert. filter-Felder sind alle optional (undefined/'' = kein Filter).
-function memesAbfragen(db, { sort, filter = {}, limit, offset }) {
-  const { bedingungen, params } = memesBedingungenBauen(filter);
+function memesAbfragen(db, { sort, filter = {}, limit, offset, grenzen }) {
+  const { bedingungen, params } = memesBedingungenBauen(filter, grenzen);
   if (sort === 'gelernt') return memesNachGelerntSortieren(db, bedingungen, params, limit, offset);
   const orderBy = SORT_SPALTEN[sort] || SORT_SPALTEN.punkte;
   const sql = `
@@ -1000,8 +1023,8 @@ function memesAbfragen(db, { sort, filter = {}, limit, offset }) {
 
 // Exakte Trefferzahl fuer denselben Filter, OHNE Limit/Offset - fuer den
 // Durchgeh-Modus (TEIL 5), der anzeigen soll "wieviele noch offen sind".
-function memesAnzahl(db, { filter = {} }) {
-  const { bedingungen, params } = memesBedingungenBauen(filter);
+function memesAnzahl(db, { filter = {}, grenzen }) {
+  const { bedingungen, params } = memesBedingungenBauen(filter, grenzen);
   return db.prepare(`SELECT COUNT(*) as n FROM pins WHERE ${bedingungen.join(' AND ')}`).get(...params).n;
 }
 

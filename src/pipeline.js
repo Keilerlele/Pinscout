@@ -216,11 +216,21 @@ function vorfilterAnwenden(conn, laufId, mitHerzen, einstellungen, log) {
   const vorfilterGrenze = Math.floor(laufgroesse * einstellungen.vorfilterAnteil);
   const aehnlicheGrenze = Math.floor(laufgroesse * einstellungen.aehnlichePinsAnteil);
 
+  // Punkt 3 (2026-10-13): fester, sprachfreier Mindest-Herzen-Vorfilter, IMMER
+  // aktiv (unabhaengig von herzenVorfilterAktiv oben) - die Sprache steht hier
+  // noch nicht fest, deshalb die NIEDRIGERE der beiden Sprach-Grenzen
+  // (mindestHerzenDeutsch) verwenden: spart Download+Bilderkennungs-Kosten
+  // fuer ohnehin aussichtslose Pins, ohne faelschlich deutsche Memes zu
+  // verwerfen (die englische, hoehere Grenze greift erst NACH der
+  // Bilderkennung, siehe endbewertung.js, wenn die Sprache bekannt ist).
+  let unterAbsoluterUntergrenze = 0;
   const vorgemerkt = [];
   sortiert.forEach((pin, i) => {
     const rang = i + 1; // 1-basiert, 1 = meiste Herzen
     const inOberstenAnteil = i < vorfilterGrenze;
     const genugHerzen = pin.herzen >= einstellungen.vorfilterMindestHerzen;
+    const ueberAbsoluterUntergrenze = pin.herzen >= einstellungen.mindestHerzenDeutsch;
+    if (!ueberAbsoluterUntergrenze) unterAbsoluterUntergrenze++;
     // 'wird_geladen' statt direkt 'vorgemerkt': der Download passiert erst
     // NACH diesem Aufruf (siehe index.js). Wuerde hier schon 'vorgemerkt'
     // stehen, aber der Sammler wird genau in diesem Moment neu gestartet,
@@ -228,7 +238,7 @@ function vorfilterAnwenden(conn, laufId, mitHerzen, einstellungen, log) {
     // nie mehr los. 'vorgemerkt' wird jetzt AUSSCHLIESSLICH gemeinsam mit
     // dateipfad in derselben statusSetzen()-Aktualisierung vergeben (siehe
     // index.js: pinHerunterladenUndFinalisieren).
-    const laesstDurch = vorfilterAktiv ? (inOberstenAnteil && genugHerzen) : true;
+    const laesstDurch = ueberAbsoluterUntergrenze && (vorfilterAktiv ? (inOberstenAnteil && genugHerzen) : true);
     const status = laesstDurch ? 'wird_geladen' : 'zu_wenig_herzen';
     db.vorfilterErgebnisSetzen(conn, pin.pin_id, { rang, laufgroesse, status });
     if (status === 'wird_geladen') {
@@ -237,11 +247,12 @@ function vorfilterAnwenden(conn, laufId, mitHerzen, einstellungen, log) {
   });
 
   log(
-    vorfilterAktiv
+    (vorfilterAktiv
       ? `[vorfilter] Lauf ${laufId}: ${laufgroesse} mit Herzzahl, oberste ${Math.round(einstellungen.vorfilterAnteil * 100)}% ` +
         `UND >= ${einstellungen.vorfilterMindestHerzen} Herzen -> ${vorgemerkt.length}x wird_geladen, ` +
         `${laufgroesse - vorgemerkt.length}x zu_wenig_herzen`
       : `[vorfilter] Lauf ${laufId}: ${laufgroesse} mit Herzzahl, Vorfilter deaktiviert (herzenVorfilterAktiv=false) -> alle ${vorgemerkt.length}x wird_geladen (Rang/Laufgroesse nur zur Info gespeichert)`
+    ) + ` - davon ${unterAbsoluterUntergrenze}x unter der festen Mindest-Herzen-Grenze (${einstellungen.mindestHerzenDeutsch}, Punkt 3) sofort raus.`
   );
   return vorgemerkt;
 }
