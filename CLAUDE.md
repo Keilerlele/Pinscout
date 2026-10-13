@@ -226,6 +226,16 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     gelaufenem Tagesplan nutzlos. Der Leer-Durchlauf-Backoff/Abbruch
     (Notbremse 2a) gilt seit Schritt 4 auch fuer Warteschlangen-Durchlaeufe
     (vorher nur fuer den Tagesplan) - eine bewusste Verschaerfung.
+    **"1x/Tag" selbst wird ueber `laufsteuerung.letzter_grosser_lauf_tag`
+    (db.js: `grosserLaufHeuteSetzen()`/`istHeutigerSammlerLaufSchonGestartet()`)
+    erkannt, NICHT ueber `laeufe.quelle` ableiten** - ein echter Vorfall
+    (2026-10-13) zeigte, dass eine Ableitung aus `quelle` bei der naechsten
+    Architekturaenderung (wie hier: `quelle='startseite'` verschwand
+    komplett) sofort kaputt geht, OHNE dass das auffaellt, bis die Schleife
+    schon Hochfrequenz-Browser-Starts produziert (kein Pinterest-Zugriff,
+    aber echter Ressourcenverbrauch). Der Marker wird SOFORT gesetzt, wenn
+    der grosse Lauf beschlossen wird (vor `browserStarten()`), nicht erst
+    nach einem erfolgreichen Abschluss.
 
 ## Weboberflaeche (`public/index.html`)
 
@@ -292,7 +302,7 @@ aufklappt und ins Blickfeld scrollt.
 ## Offene Punkte
 
 - **2026-10-13: 429-Ursachen-Untersuchung + Umbau auf Suche statt
-  Startseite (Schritt 0-5), aktueller Stand:**
+  Startseite (Schritt 0-5) - ABGESCHLOSSEN, Sammler wieder aktiv:**
   - Schritt 0 (ohne jede Anfrage): erneuter Vollaudit - kein Prozess/Cron
     konnte Pinterest erreichen, bestaetigt.
   - Schritt 1 (gezielte Minimal-Tests, siehe "Feste Regeln" #9): Startseite
@@ -306,23 +316,39 @@ aufklappt und ins Blickfeld scrollt.
     letzten Mal" ergaenzt.
   - Schritt 4: neue Lauf-Logik (siehe "Feste Regeln" #10) - Warteschlange
     zuerst, dann Liste, "Aehnliche Pins" jetzt von Zuordnungen statt
-    Such-Rang.
-  - **Schritt 5 (ausstehend, braucht den Nutzer):** der erste beaufsichtigte
-    Testlauf (Ziel 10) kann erst stattfinden, wenn Warteschlange ODER
-    Suchbegriff-Liste mindestens einen Eintrag haben - beide sind
-    ABSICHTLICH leer (keine erfundenen Begriffe, Nutzer-Vorgabe). Danach:
-    `sammlerZielMemesProTag` von 10 auf 60 setzen und den automatischen
-    6-Uhr-Lauf aktivieren (aktuell weiterhin durch die 365-Tage-Sperre
-    unten UND durch die leere Liste doppelt blockiert).
+    Such-Rang. **Dabei ein echter Vorfall:** `istHeutigerSammlerLaufSchon
+    Gestartet()` pruefte noch auf das nicht mehr existierende
+    `quelle='startseite'`, fand nie einen Treffer -> der "grosse Lauf"-
+    Trigger loeste sich nach dem Leerlaufen von Warteschlange+Liste
+    SOFORT wieder aus (Hochfrequenz-Browser-Start/Stop-Loop, kein
+    Pinterest-Zugriff dabei, aber echter unkontrollierter
+    Ressourcenverbrauch) - gefunden+behoben (Commit `4016089`): eigener
+    Marker `laufsteuerung.letzter_grosser_lauf_tag` statt Ableitung aus
+    `quelle`.
+  - **Schritt 5 (2026-10-13, erledigt):** Nutzer hat selbst "Dumme Memes"
+    (de) + "Relatable memes" (en) in die Warteschlange eingetragen, Sperre
+    aufgehoben, Lauf unter Aufsicht durchgefuehrt. Ergebnis: 881 Pins
+    gesehen, 59 Seitenaufrufe, 0 Werbung (Stichprobe), kein 429. Herzen
+    kommen MIT Login auf der Suche zuverlaessig mit (ohne Login: komplett
+    leer, siehe "Feste Regeln" #9). Stufen (`punkte`) + Sprache bei allen
+    bisher angenommenen Pins korrekt gesetzt (Verteilung 1-6, "unklar"
+    korrekt mit `sprache_pruefen=1`). **`sammlerZielMemesProTag` auf 60
+    gesetzt, `pinscout` laeuft (online, nicht gestoppt) - der 6-Uhr-Lauf
+    ist ab morgen aktiv.**
+  - **2026-10-08-Sperre (365 Tage, siehe Eintrag unten) wurde vom Nutzer
+    am 2026-10-13 ausdruecklich aufgehoben** (`dbMod.pinterestEntsperren()`)
+    - Sammeln vom Server laeuft wieder, wie oben beschrieben. Die
+      automatische 24h-Notbremse bei einem echten 429 (`sperrstundenBeiVerdacht`)
+      bleibt unveraendert aktiv.
 - **2026-10-08, Nutzer-Entscheidung: vorerst KEINE Pinterest-Anfragen mehr
   vom Server** (Sammeln soll auf den eigenen PC des Nutzers verlegt werden,
-  Details folgen). Umgesetzt ueber `db.pinterestSperren()` mit 365 Tagen
+  Details folgen) - **am 2026-10-13 vom Nutzer ausdruecklich aufgehoben,
+  siehe Eintrag oben.** Umgesetzt ueber `db.pinterestSperren()` mit 365 Tagen
   statt der sonst ueblichen 24h (kein eigener neuer Schalter - die
   bestehende Notbremse deckt bereits JEDEN echten Pinterest-Zugriff ab,
-  siehe Audit unten). Aufheben NUR auf expliziten Nutzer-Wunsch
-  (`dbMod.pinterestEntsperren()`). `pinscout` bleibt gestoppt (zusaetzlich
-  jetzt auch durch die leere Warteschlange/Liste blockiert, siehe oben).
-  `pinscout-web`,
+  siehe Audit unten). **Aufgehoben am 2026-10-13** (siehe Eintrag oben) -
+  `pinscout` laeuft seitdem wieder normal (online, taeglicher 6-Uhr-Lauf
+  aktiv). `pinscout-web`,
   `pinscout-vision` laufen normal weiter (Bilderkennung, Durchsicht,
   Zuordnen) - diese beiden stellen nachweislich NIE eine echte
   Pinterest-Anfrage (Audit 2026-10-08: einziger `page.goto()` im ganzen
