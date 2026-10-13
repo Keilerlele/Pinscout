@@ -115,11 +115,12 @@
   .zd-opt { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 6px; cursor: pointer; font-size: 13.5px; }
   .zd-opt:hover:not(:disabled) { border-color: var(--mint); }
   .zd-opt.vorschlag { border-color: var(--banana); background: #2a2410; }
+  .zd-opt.ausgewaehlt { box-shadow: 0 0 0 2px var(--sky); }
   .zd-opt:disabled { opacity: .45; cursor: not-allowed; }
   .zd-opt .zd-meta { color: var(--dim); font-size: 12px; white-space: nowrap; margin-left: 10px; }
-  .zd-neu-zeile { display: flex; gap: 6px; margin-top: 10px; }
-  .zd-neu-zeile input { flex: 1; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
-  .zd-neu-zeile button, .zd-stufe-zeile .zd-hinweis { font-size: 12.5px; }
+  .zd-suche-zeile { margin: 0 0 10px; }
+  .zd-suche-zeile input { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; font-size: 14px; }
+  .zd-stufe-zeile .zd-hinweis { font-size: 12.5px; }
 
   /* Punkt 5 - Durchgeh-Modus */
   #durchgehen { position: fixed; inset: 0; background: var(--bg); z-index: 150; display: none; flex-direction: column; align-items: center; justify-content: center; }
@@ -273,11 +274,10 @@
       <label>Stufe: <input type="number" id="zd_stufe" min="1" max="10"></label>
       <span class="zd-hinweis st-dim">per Zahlentaste (1-9, 0=10) oder Klick änderbar</span>
     </div>
-    <div id="zd_liste"></div>
-    <div class="zd-neu-zeile">
-      <input type="text" id="zd_neu_name" placeholder="Neues Thema/Slot-Name">
-      <button id="zd_neu_btn">+ Neuer Slot</button>
+    <div class="zd-suche-zeile">
+      <input type="text" id="zd_suche" placeholder="Thema eintippen (z.B. „schule")" autocomplete="off">
     </div>
+    <div id="zd_liste"></div>
     <div id="zd_status" class="st-dim" style="margin-top:8px"></div>
   </div>
 </div>
@@ -696,19 +696,40 @@ async function aktionSprache(meme) {
 // importiert). herkunft ist 'raster'|'lightbox'|'durchgehen' - steuert nur,
 // wohin nach einem erfolgreichen Zuordnen weitergesprungen wird.
 // ============================================================
-const ZD = { offen: false, meme: null, herkunft: null, slots: [], vorschlagSlotId: null };
+const ZD = { offen: false, meme: null, herkunft: null, slots: [], kandidaten: [], auswahlIndex: 0 };
 
 function zdThemaSchluessel(meme) {
-  return (meme.thema || '').trim().toLowerCase() || null;
+  return (meme.thema || '').trim().toLowerCase() || '';
 }
+
+// Punkt 2: Thema aus dem SLOT-NAMEN ableiten statt dem gespeicherten
+// slot.base-Feld zu vertrauen - uneinheitliche Alt-Namen ("Böse pt.2",
+// "Böse Pt. 3", "böse pt 4", "Böse") sollen trotzdem als EIN Thema erkannt
+// werden, auch wenn ihr base-Feld (z.B. durch eine manuelle Umbenennung)
+// nicht mehr dazu passt. Gleiche Regel wie memecutter_40.html: stripPt().
+function zdThemaVonSlot(s) {
+  const roh = (s.name || '').trim();
+  const ohnePt = roh.replace(/\s*(pt\.?|teil)\s*\d*\s*$/i, '').trim();
+  return (ohnePt || roh).toLowerCase();
+}
+function zdPartVonSlot(s) {
+  const m = (s.name || '').trim().match(/(?:pt\.?|teil)\s*(\d+)\s*$/i);
+  return m ? parseInt(m[1], 10) : 1;
+}
+function zdCap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+// Volle/fertige Slots sind fuer eine Neuzuordnung nicht mehr sinnvoll nutzbar
+// - Punkt 2 verlangt ausdruecklich "ausblenden (nicht loeschen)" statt wie
+// bisher nur deaktiviert+markiert anzuzeigen.
+function zdGesperrt(s) { return !!s.full || !!s.done; }
 
 async function zdOeffnen(meme, herkunft) {
   if (!meme) return;
   if (meme.verwendet) { toastZeigen('Dieser Pin ist schon zugeordnet.', () => {}); return; }
-  ZD.meme = meme; ZD.herkunft = herkunft; ZD.offen = true; ZD.slots = []; ZD.vorschlagSlotId = null;
+  ZD.meme = meme; ZD.herkunft = herkunft; ZD.offen = true; ZD.slots = []; ZD.auswahlIndex = 0;
   document.getElementById('zd_titel').textContent = `"${(meme.kurzbeschreibung || meme.thema || 'Meme').slice(0, 50)}" zuordnen`;
   document.getElementById('zd_stufe').value = meme.punkte ?? 5;
-  document.getElementById('zd_neu_name').value = '';
+  const sucheEl = document.getElementById('zd_suche');
+  sucheEl.value = meme.thema || '';
   document.getElementById('zd_liste').innerHTML = '';
   document.getElementById('zd_status').textContent = 'Lade Memecutter-Slots…';
   document.getElementById('zuordnendlg').classList.add('offen');
@@ -717,10 +738,13 @@ async function zdOeffnen(meme, herkunft) {
     const d = await r.json();
     if (!r.ok) throw new Error(d.fehler || 'HTTP ' + r.status);
     ZD.slots = d.slots || [];
-    zdRendern();
+    document.getElementById('zd_status').textContent = '';
+    zdKandidatenAktualisieren();
   } catch (e) {
     document.getElementById('zd_status').textContent = 'Fehler beim Laden der Slots: ' + e.message;
   }
+  sucheEl.focus();
+  sucheEl.select();
 }
 
 function zdSchliessen() {
@@ -728,38 +752,64 @@ function zdSchliessen() {
   document.getElementById('zuordnendlg').classList.remove('offen');
 }
 
-function zdRendern() {
-  const base = zdThemaSchluessel(ZD.meme);
-  // Ein "done" Slot ist im Memecutter bereits fertig geschnitten (siehe
-  // dort: openMoveDialog() schliesst !s.full && !s.done gleichermassen aus)
-  // - ein neues Meme hinzuzufuegen haette dort keinen sichtbaren Effekt
-  // mehr. Zaehlt hier wie "voll": nicht vorschlagbar, aber sichtbar+markiert.
-  const gesperrt = (s) => !!s.full || !!s.done;
-  // Vorschlag (2.2): passendes Thema + ein Slot dieses Themas, der noch
-  // nicht voll/fertig ist. Gibt es keinen, bleibt vorschlagSlotId null -
-  // "Neuer Slot" wird dann der implizite Vorschlag (siehe zdEnterBestaetigen).
-  const passende = ZD.slots.filter(s => s.base === base && !gesperrt(s));
-  ZD.vorschlagSlotId = passende[0]?.id ?? null;
-  document.getElementById('zd_status').textContent = '';
-  // Sortierung: Vorschlag zuerst, dann frei, dann voll/fertig (2.2: "Volle
-  // Slots sichtbar, aber markiert" - nicht einfach weggelassen wie im
-  // Memecutter-eigenen Verschieben-Dialog).
-  const sortiert = [...ZD.slots].sort((a, b) => {
-    if (a.id === ZD.vorschlagSlotId) return -1;
-    if (b.id === ZD.vorschlagSlotId) return 1;
-    if (gesperrt(a) !== gesperrt(b)) return gesperrt(a) ? 1 : -1;
-    return a.name.localeCompare(b.name);
-  });
-  document.getElementById('zd_liste').innerHTML = sortiert.map(s => `
-    <button class="zd-opt ${s.id === ZD.vorschlagSlotId ? 'vorschlag' : ''}" ${gesperrt(s) ? 'disabled' : ''} data-slotid="${s.id}">
-      <span>${s.id === ZD.vorschlagSlotId ? '⭐ ' : ''}${s.name}</span>
-      <span class="zd-meta">${s.memes} Memes${s.full ? ' · VOLL' : s.done ? ' · FERTIG' : ''}</span>
-    </button>
-  `).join('') || '<div class="st-dim">Noch keine Slots im Memecutter vorhanden</div>';
-  // "Neuer Slot"-Feld mit dem erkannten Thema vorbelegen, wenn es noch
-  // keinen passenden freien Slot gibt - sonst leer (der Nutzer tippt nur,
-  // wenn er WIRKLICH einen zusaetzlichen neuen Slot will).
-  if (!ZD.vorschlagSlotId && base) document.getElementById('zd_neu_name').value = ZD.meme.thema;
+// Berechnet den "besten Vorschlag" (a/b/c aus Punkt 2) + die restliche,
+// live gefilterte Liste offener Slots - aus dem aktuellen Suchfeld-Text.
+function zdKandidatenAktualisieren() {
+  const q = document.getElementById('zd_suche').value.trim().toLowerCase();
+  const offen = ZD.slots.filter(s => !zdGesperrt(s));
+  let beste = null;
+  if (q) {
+    const alleZumThema = ZD.slots.filter(s => zdThemaVonSlot(s) === q);
+    const offeneZumThema = alleZumThema.filter(s => !zdGesperrt(s));
+    if (offeneZumThema.length) {
+      // a) offener Slot zum Thema vorhanden -> der mit der hoechsten Nummer
+      const slot = offeneZumThema.reduce((a, b) => zdPartVonSlot(b) > zdPartVonSlot(a) ? b : a);
+      beste = { typ: 'slot', slot };
+    } else if (alleZumThema.length) {
+      // b) alle Slots des Themas sind voll/fertig -> naechste freie Nummer
+      const part = Math.max(...alleZumThema.map(zdPartVonSlot)) + 1;
+      beste = { typ: 'neu', thema: q, part };
+    } else {
+      // c) Thema noch nie vorhanden
+      beste = { typ: 'neu', thema: q, part: 1 };
+    }
+  }
+  const weitere = offen
+    .filter(s => !(beste && beste.typ === 'slot' && s.id === beste.slot.id))
+    .filter(s => !q || zdThemaVonSlot(s).includes(q))
+    .sort((a, b) => zdThemaVonSlot(a).localeCompare(zdThemaVonSlot(b)) || zdPartVonSlot(b) - zdPartVonSlot(a));
+  ZD.kandidaten = beste ? [beste, ...weitere.map(s => ({ typ: 'slot', slot: s }))] : weitere.map(s => ({ typ: 'slot', slot: s }));
+  ZD.auswahlIndex = 0;
+  zdListeRendern();
+}
+
+function zdListeRendern() {
+  if (!ZD.kandidaten.length) {
+    document.getElementById('zd_liste').innerHTML = '<div class="st-dim">Thema eintippen, um einen Slot zu finden oder neu anzulegen.</div>';
+    return;
+  }
+  document.getElementById('zd_liste').innerHTML = ZD.kandidaten.map((k, i) => {
+    const klassen = ['zd-opt'];
+    if (i === 0) klassen.push('vorschlag');
+    if (i === ZD.auswahlIndex) klassen.push('ausgewaehlt');
+    if (k.typ === 'neu') {
+      const name = k.part > 1 ? `${zdCap(k.thema)} Pt. ${k.part}` : zdCap(k.thema);
+      return `<button class="${klassen.join(' ')}" data-index="${i}"><span>${i === 0 ? '⭐ ' : ''}Neu: ${name}</span><span class="zd-meta">neuer Slot</span></button>`;
+    }
+    return `<button class="${klassen.join(' ')}" data-index="${i}"><span>${i === 0 ? '⭐ ' : ''}${k.slot.name}</span><span class="zd-meta">${k.slot.memes} Memes</span></button>`;
+  }).join('');
+}
+
+function zdAuswahlBewegen(richtung) {
+  if (!ZD.kandidaten.length) return;
+  ZD.auswahlIndex = Math.max(0, Math.min(ZD.kandidaten.length - 1, ZD.auswahlIndex + richtung));
+  zdListeRendern();
+}
+
+function zdKandidatBestaetigen(k) {
+  if (!k) return;
+  if (k.typ === 'slot') { zdBestaetigen({ slotId: k.slot.id }); return; }
+  zdBestaetigen({ newSlot: { name: k.part > 1 ? `${zdCap(k.thema)} Pt. ${k.part}` : zdCap(k.thema), base: k.thema, part: k.part } });
 }
 
 // Klick ins Stufe-Feld waehlt den gesamten Inhalt aus - sonst wuerde ein
@@ -767,34 +817,22 @@ function zdRendern() {
 // globale Zahlentasten-Kuerzel (siehe Tastatur-Handler oben) funktioniert
 // davon unabhaengig IMMER, solange das Feld NICHT fokussiert ist.
 document.getElementById('zd_stufe').addEventListener('focus', (e) => e.target.select());
+document.getElementById('zd_suche').addEventListener('input', zdKandidatenAktualisieren);
 document.getElementById('zd_schliessen').addEventListener('click', zdSchliessen);
 document.getElementById('zuordnendlg').addEventListener('click', (e) => {
   if (e.target.id === 'zuordnendlg') zdSchliessen(); // Klick auf den Hintergrund
 });
 document.getElementById('zd_liste').addEventListener('click', (e) => {
   const btn = e.target.closest('.zd-opt');
-  if (!btn || btn.disabled) return;
-  zdBestaetigen({ slotId: btn.dataset.slotid });
+  if (!btn) return;
+  zdKandidatBestaetigen(ZD.kandidaten[Number(btn.dataset.index)]);
 });
-document.getElementById('zd_neu_btn').addEventListener('click', () => zdNeuerSlotBestaetigen());
 
-// Enter (ausserhalb von #zd_neu_name, siehe Tastatur-Handler oben):
-// uebernimmt den markierten Vorschlag, oder - falls keiner existiert - legt
-// einen neuen Slot mit dem vorbelegten Thema-Namen an (2.3: "Enter =
-// Vorschlag uebernehmen").
+// Enter: uebernimmt den aktuell markierten Kandidaten (ohne Pfeiltasten der
+// oberste Vorschlag, siehe Punkt 2) - legt bei einem "neu"-Kandidaten den
+// Slot im Memecutter gleich mit an.
 function zdEnterBestaetigen() {
-  if (ZD.vorschlagSlotId) zdBestaetigen({ slotId: ZD.vorschlagSlotId });
-  else zdNeuerSlotBestaetigen();
-}
-
-function zdNeuerSlotBestaetigen() {
-  const name = document.getElementById('zd_neu_name').value.trim();
-  if (!name) { document.getElementById('zd_status').textContent = 'Bitte einen Namen fuer den neuen Slot eingeben.'; return; }
-  const base = name.toLowerCase();
-  const vorhandene = ZD.slots.filter(s => s.base === base);
-  const part = vorhandene.length ? Math.max(...vorhandene.map(s => s.part || 1)) + 1 : 1;
-  const slotName = part > 1 ? `${name} Pt. ${part}` : name;
-  zdBestaetigen({ newSlot: { name: slotName, base, part } });
+  zdKandidatBestaetigen(ZD.kandidaten[ZD.auswahlIndex]);
 }
 
 async function zdBestaetigen(ziel) {
@@ -910,11 +948,16 @@ document.addEventListener('keydown', (e) => {
   // Durchgehen/Lightbox, aus denen heraus er geoeffnet werden kann).
   if (ZD.offen) {
     if (e.key === 'Escape') { zdSchliessen(); e.preventDefault(); return; }
-    if (e.key === 'Enter' && aktiv?.id !== 'zd_neu_name') { zdEnterBestaetigen(); e.preventDefault(); return; }
-    if (aktiv && ['INPUT', 'SELECT', 'TEXTAREA'].includes(aktiv.tagName)) return;
-    if (/^[0-9]$/.test(e.key)) {
+    if (e.key === 'Enter') { zdEnterBestaetigen(); e.preventDefault(); return; }
+    if (e.key === 'ArrowDown') { zdAuswahlBewegen(1); e.preventDefault(); return; }
+    if (e.key === 'ArrowUp') { zdAuswahlBewegen(-1); e.preventDefault(); return; }
+    // Punkt 2: Zahlentasten setzen IMMER die Stufe, auch mit Cursor im
+    // Suchfeld (dort werden nie Ziffern getippt) - Ausnahme ist das
+    // Stufe-Feld selbst, das Ziffern weiterhin normal entgegennimmt.
+    if (/^[0-9]$/.test(e.key) && aktiv?.id !== 'zd_stufe') {
       document.getElementById('zd_stufe').value = e.key === '0' ? 10 : e.key;
       e.preventDefault();
+      return;
     }
     return;
   }
