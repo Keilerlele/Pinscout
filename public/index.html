@@ -169,58 +169,48 @@
       <h3>Betriebsmodus</h3>
       <label class="st-toggle"><input type="checkbox" id="st_automatik"> Automatikbetrieb (aus = nur Warteschlange)</label>
       <div class="st-dim" style="margin-bottom:8px">Aus: Sammler bearbeitet ausschließlich die Warteschlange und geht sonst in den Leerlauf.</div>
-      <div class="st-dim" style="margin-bottom:8px">Automatischer Startseiten-Lauf täglich ab <b id="st_startzeit_anzeige">-</b> Uhr (Ziel: <b id="st_tagesziel_anzeige">-</b> Memes, siehe Einstellungen).</div>
-      <button id="st_jetzt_btn" class="st-btn-klein">▶ Jetzt sammeln</button>
+      <div class="st-dim" style="margin-bottom:8px">Täglich ab <b id="st_startzeit_anzeige">-</b> Uhr (Ziel: <b id="st_tagesziel_anzeige">-</b> Memes, siehe Einstellungen): zuerst die Warteschlange, danach Suchbegriffe aus der Liste.</div>
+      <div id="st_kein_suchstoff" class="st-dim" style="display:none;color:var(--coral);margin-bottom:8px">⚠ Warteschlange und Suchbegriff-Liste sind beide leer - der Sammler hat nichts zu tun. Erst einen Begriff eintragen.</div>
+      <button id="st_jetzt_btn" class="st-btn-klein">▶ Jetzt suchen</button>
       <button id="st_abbrechen_btn" class="st-btn-klein st-btn-stop">⏹ Aktuellen Lauf abbrechen</button>
     </div>
 
-    <!-- B3 (1): Rest unter "Erweitert" - seit dem Startseite-Tagesplan
-         (Schritt 1.2) nicht mehr der taegliche Haupt-Workflow, aber noch
-         funktionsfaehig und bewusst nicht geloescht. -->
+    <!-- Schritt 3 (2026-10-13): Warteschlange + Suchbegriff-Liste sind
+         wieder der Haupt-Workflow (Sammeln laeuft jetzt ueber die Suche,
+         nicht mehr die Startseite) - deshalb bewusst HIER, nicht unter
+         "Erweitert". -->
+    <div class="st-block">
+      <h3>Warteschlange</h3>
+      <div class="st-zeile">
+        <input type="text" id="st_begriff" placeholder="Suchbegriff" style="flex:1;min-width:120px">
+        <select id="st_sprache"><option value="de">Deutsch</option><option value="en">Englisch</option></select>
+        <button id="st_queue_btn">Hinzufügen</button>
+      </div>
+      <div id="st_warteschlange" class="st-dim">(leer)</div>
+    </div>
+
+    <div class="st-block st-block-voll">
+      <h3>Suchbegriff-Liste</h3>
+      <div class="st-dim" style="margin-bottom:8px">Wird abgearbeitet, wenn die Warteschlange leer ist - zuerst die Begriffe, die am längsten nicht gesucht wurden.</div>
+      <div class="st-zeile">
+        <input type="text" id="bg_thema" placeholder="Thema (z.B. gaming)" style="width:140px">
+        <select id="bg_sprache"><option value="de">de</option><option value="en">en</option></select>
+        <input type="text" id="bg_begriff" placeholder="Suchbegriff" style="flex:1;min-width:140px">
+        <button id="bg_hinzufuegen">Hinzufügen</button>
+      </div>
+      <div id="st_begriffe"></div>
+    </div>
+
+    <!-- B3 (1): Rest unter "Erweitert" - diagnostisch, nicht der taegliche
+         Workflow. -->
     <div class="st-block-voll">
       <div class="st-erw-kopf" id="st_erw_kopf">
-        <span id="st_erw_pfeil">▸</span> Erweitert <span class="st-dim" style="text-transform:none;font-weight:400">Quellen, Warteschlange, abgeschlossene Läufe, Suchbegriffe</span>
+        <span id="st_erw_pfeil">▸</span> Erweitert <span class="st-dim" style="text-transform:none;font-weight:400">abgeschlossene Läufe (Verlauf)</span>
       </div>
       <div class="st-erw-inhalt" id="st_erw_inhalt" style="display:none">
-        <div class="st-block">
-          <h3>Quellen</h3>
-          <label class="st-toggle"><input type="checkbox" id="st_startseite"> Startseite</label>
-          <label class="st-toggle"><input type="checkbox" id="st_aehnliche"> Ähnliche Pins</label>
-          <div class="st-dim">Wirkt sofort, ohne Neustart.</div>
-        </div>
-
-        <div class="st-block">
-          <h3>Warteschlange</h3>
-          <div id="st_warteschlange" class="st-dim">(leer)</div>
-        </div>
-
         <div class="st-block st-block-voll">
-          <h3>Abgeschlossene Läufe <span class="st-dim">(letzte 20)</span></h3>
+          <h3>Abgeschlossene Läufe <span class="st-dim">(letzte 20, Verlauf der Warteschlange/Liste)</span></h3>
           <div id="st_laeufe" class="st-dim">Lade...</div>
-        </div>
-
-        <!-- Suchbegriffs-UI (Schritt 1.2: automatische Rotation ersetzt durch
-             den Startseite-Tagesplan) - auf Nutzer-Vorgabe hin AUSGEBLENDET,
-             NICHT geloescht. Die Warteschlange oben bleibt trotzdem nutzbar
-             (manuelle Einzelsuche ist nicht dasselbe wie die alte Rotation). -->
-        <div class="st-block" style="display:none">
-          <h3>Neuer Suchlauf</h3>
-          <div class="st-zeile">
-            <input type="text" id="st_begriff" placeholder="Suchbegriff" style="flex:1;min-width:120px">
-            <select id="st_sprache"><option value="de">Deutsch</option><option value="en">Englisch</option></select>
-          </div>
-          <button id="st_queue_btn">In Warteschlange</button>
-        </div>
-
-        <div class="st-block st-block-voll" style="display:none">
-          <h3>Gespeicherte Suchbegriffe</h3>
-          <div class="st-zeile">
-            <input type="text" id="bg_thema" placeholder="Thema (z.B. gaming)" style="width:140px">
-            <select id="bg_sprache"><option value="de">de</option><option value="en">en</option></select>
-            <input type="text" id="bg_begriff" placeholder="Suchbegriff" style="flex:1;min-width:140px">
-            <button id="bg_hinzufuegen">Hinzufügen</button>
-          </div>
-          <div id="st_begriffe"></div>
         </div>
       </div>
     </div>
@@ -406,6 +396,7 @@ async function kopfLaden() {
   document.getElementById('themenzeile').innerHTML = d.themenZaehler.map(t => `<span>${t.thema || '(ohne Thema)'} ${t.n}</span>`).join('') || '(noch keine angenommenen Memes)';
   document.getElementById('st_startzeit_anzeige').textContent = d.sammlerStartUhrzeit ?? '-';
   document.getElementById('st_tagesziel_anzeige').textContent = d.sammlerZielMemesProTag ?? '-';
+  document.getElementById('st_kein_suchstoff').style.display = d.suchstoffVorhanden ? 'none' : 'block';
 
   // Notbremse (2c): deutlicher Hinweis bei aktiver Sperre - nicht nur in
   // pm2 logs sichtbar, siehe Auftrag.
@@ -1125,7 +1116,7 @@ async function neuenSuchlaufAnlegen() {
     await apiPost('/api/warteschlange', { suchbegriff: begriff, sprache });
     document.getElementById('st_begriff').value = '';
     toastZeigen('In Warteschlange gestellt ✓', () => {});
-    warteschlangeLaden();
+    warteschlangeLaden(); kopfLaden();
   } catch (e) { alert('Fehler: ' + e.message); }
 }
 document.getElementById('st_queue_btn').addEventListener('click', neuenSuchlaufAnlegen);
@@ -1136,7 +1127,7 @@ async function warteschlangeEntfernen(id) {
   try {
     const r = await fetch(`/api/warteschlange/${id}`, { method: 'DELETE' });
     if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.fehler || ('HTTP ' + r.status)); }
-    warteschlangeLaden();
+    warteschlangeLaden(); kopfLaden();
   } catch (e) { alert('Fehler: ' + e.message); }
 }
 
@@ -1207,7 +1198,7 @@ async function begriffeLaden() {
       <div class="st-thema-titel">${t.thema}</div>
       ${t.eintraege.map((e) => `
         <div class="st-begriff-zeile ${e.aktiv ? '' : 'st-dim'}">
-          <span><label style="cursor:pointer"><input type="checkbox" ${e.aktiv ? 'checked' : ''} onchange="begriffAktivSetzen('${t.thema.replace(/'/g, "\\'")}', '${e.sprache}', '${e.begriff.replace(/'/g, "\\'")}', this.checked)"> [${e.sprache}] ${e.begriff}</label> <span class="st-dim">(${e.gefunden} gefunden, ${e.angenommen} angenommen)</span></span>
+          <span><label style="cursor:pointer"><input type="checkbox" ${e.aktiv ? 'checked' : ''} onchange="begriffAktivSetzen('${t.thema.replace(/'/g, "\\'")}', '${e.sprache}', '${e.begriff.replace(/'/g, "\\'")}', this.checked)"> [${e.sprache}] ${e.begriff}</label> <span class="st-dim">zuletzt gesucht: ${e.zuletztGesuchtAm ? new Date(e.zuletztGesuchtAm).toLocaleDateString('de-DE') : 'noch nie'}${e.memesLetztesMal != null ? ` (${e.memesLetztesMal} Memes)` : ''} · insgesamt ${e.gefunden} gefunden, ${e.angenommen} angenommen</span></span>
           <span>
             <button class="st-btn-klein" onclick="begriffNochmal('${e.sprache}', '${e.begriff.replace(/'/g, "\\'")}')" title="Nochmal laufen lassen">↻</button>
             <button class="st-btn-klein" onclick="begriffEntfernen('${t.thema.replace(/'/g, "\\'")}', '${e.sprache}', '${e.begriff.replace(/'/g, "\\'")}')" title="Entfernen">✕</button>
@@ -1220,7 +1211,7 @@ async function begriffAktivSetzen(thema, sprache, begriff, aktiv) {
   try {
     await apiPost('/api/begriffe/aktiv', { thema, sprache, begriff, aktiv });
     toastZeigen(aktiv ? 'Begriff aktiviert ✓' : 'Begriff deaktiviert ✓', () => {});
-    begriffeLaden();
+    begriffeLaden(); kopfLaden();
   } catch (e) { alert('Fehler: ' + e.message); }
 }
 
@@ -1228,7 +1219,7 @@ async function begriffNochmal(sprache, begriff) {
   try {
     await apiPost('/api/begriffe/nochmal', { sprache, begriff });
     toastZeigen('In Warteschlange gestellt ✓', () => {});
-    warteschlangeLaden();
+    warteschlangeLaden(); kopfLaden();
   } catch (e) { alert('Fehler: ' + e.message); }
 }
 
@@ -1236,7 +1227,7 @@ async function begriffEntfernen(thema, sprache, begriff) {
   try {
     const r = await fetch('/api/begriffe', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ thema, sprache, begriff }) });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    begriffeLaden();
+    begriffeLaden(); kopfLaden();
   } catch (e) { alert('Fehler: ' + e.message); }
 }
 
@@ -1250,7 +1241,7 @@ document.getElementById('bg_hinzufuegen').addEventListener('click', async () => 
     document.getElementById('bg_thema').value = '';
     document.getElementById('bg_begriff').value = '';
     toastZeigen('Begriff hinzugefügt ✓', () => {});
-    begriffeLaden();
+    begriffeLaden(); kopfLaden();
   } catch (e) { alert('Fehler: ' + e.message); }
 });
 
@@ -1283,17 +1274,9 @@ async function einstellungenLaden() {
   const r = await fetch('/api/einstellungen');
   const d = await r.json();
   document.getElementById('st_automatik').checked = d.automatikBetrieb;
-  document.getElementById('st_startseite').checked = d.quelleStartseiteAktiv;
-  document.getElementById('st_aehnliche').checked = d.quelleAehnlichePinsAktiv;
 }
 document.getElementById('st_automatik').addEventListener('change', (e) => {
   apiPost('/api/einstellungen', { automatikBetrieb: e.target.checked }).then(() => { toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}); kopfLaden(); });
-});
-document.getElementById('st_startseite').addEventListener('change', (e) => {
-  apiPost('/api/einstellungen', { quelleStartseiteAktiv: e.target.checked }).then(() => toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}));
-});
-document.getElementById('st_aehnliche').addEventListener('change', (e) => {
-  apiPost('/api/einstellungen', { quelleAehnlichePinsAktiv: e.target.checked }).then(() => toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}));
 });
 
 // Schritt 1.2: manueller Trigger - index.js holt das Flag in seiner

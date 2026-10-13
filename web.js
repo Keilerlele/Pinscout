@@ -11,7 +11,7 @@ const express = require('express');
 const dbMod = require('./src/db');
 const { browserStarten, geheZuUndPruefen, PinterestGesperrtError } = require('./src/browser');
 const { merken, entfernen } = require('./src/board');
-const { pinDetailUrl, begriffEntpacken } = require('./src/quellen');
+const { pinDetailUrl, begriffEntpacken, flacheSucheListe } = require('./src/quellen');
 const { log, fehler } = require('./src/logger');
 
 const { stufeFuerHerzen } = require('./src/endbewertung');
@@ -124,12 +124,22 @@ function naechsteQuelleVorschau(einstAktuell) {
   return `Startseite, taeglich ab ${einstAktuell.sammlerStartUhrzeit} Uhr (oder jederzeit per "Jetzt sammeln")`;
 }
 
+// Schritt 3: Warteschlange UND Suchbegriff-Liste beide leer? Dann hat der
+// Sammler schlicht keinen Suchstoff - die Oberflaeche zeigt dafuer einen
+// Hinweis statt stillschweigend nichts zu tun (Nutzer-Vorgabe).
+function suchstoffVorhanden(einstAktuell) {
+  if (dbMod.warteschlangeNaechsterWartenderEintrag(conn)) return true;
+  const begriffeConfig = begriffeLesen();
+  return flacheSucheListe(begriffeConfig).length > 0;
+}
+
 app.get('/api/kopf', (req, res) => {
   const einstAktuell = einstellungenLesen();
   const laufendZeile = dbMod.laufAktuell(conn);
   res.json({
     ...pm2StatusAbfragen(),
     lauf: laufendZeile,
+    suchstoffVorhanden: suchstoffVorhanden(einstAktuell),
     leerlauf: !laufendZeile && einstAktuell.automatikBetrieb === false,
     automatikBetrieb: einstAktuell.automatikBetrieb !== false,
     naechsteQuelle: naechsteQuelleVorschau(einstAktuell),
@@ -221,6 +231,9 @@ app.post('/api/warteschlange/:id/verschieben', (req, res) => {
 app.get('/api/begriffe', (req, res) => {
   const begriffeConfig = begriffeLesen();
   const statistik = dbMod.begriffeStatistiken(conn);
+  // Schritt 3: zusaetzlich "zuletzt gesucht am"/"Memes beim letzten Mal" -
+  // ANDERS als statistik oben (das ist kumuliert ueber alle Laeufe jemals).
+  const letzteLaeufe = dbMod.begriffeLetzteLaeufe(conn);
   const themen = [];
   for (const [thema, sprachen] of Object.entries(begriffeConfig)) {
     if (thema.startsWith('_')) continue;
@@ -228,7 +241,11 @@ app.get('/api/begriffe', (req, res) => {
     for (const [sprache, roheBegriffe] of Object.entries(sprachen)) {
       for (const roh of roheBegriffe) {
         const { begriff, aktiv } = begriffEntpacken(roh);
-        eintraege.push({ sprache, begriff, aktiv, ...( statistik[begriff] || { gefunden: 0, angenommen: 0 } ) });
+        eintraege.push({
+          sprache, begriff, aktiv,
+          ...( statistik[begriff] || { gefunden: 0, angenommen: 0 } ),
+          ...( letzteLaeufe[begriff] || { zuletztGesuchtAm: null, memesLetztesMal: null } ),
+        });
       }
     }
     themen.push({ thema, eintraege });

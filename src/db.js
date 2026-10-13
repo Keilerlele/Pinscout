@@ -556,6 +556,32 @@ function begriffeStatistiken(db) {
   return nachBegriff;
 }
 
+// Schritt 3 (2026-10-13): "zuletzt gesucht am" + "Memes beim letzten Mal"
+// pro Suchbegriff - ANDERS als begriffeStatistiken() oben (das ist die
+// kumulierte Gesamtzahl ueber alle Laeufe). Kein neues Feld in begriffe.json
+// noetig: beides laesst sich aus der schon vorhandenen laeufe-Tabelle
+// ableiten (letzter abgeschlossener Lauf mit quelle='suche' zu diesem
+// Begriff, dessen Pins ueber lauf_id gezaehlt). Wird fuer die
+// "laengste nicht gesucht zuerst"-Reihenfolge beim naechsten Lauf gebraucht
+// (siehe index.js: naechsterSuchbegriffAusListe()).
+function begriffeLetzteLaeufe(db) {
+  const rows = db.prepare(`
+    SELECT l.suchbegriff as begriff, MAX(l.gestartet_am) as letzter_lauf
+    FROM laeufe l
+    WHERE l.quelle = 'suche' AND l.status != 'laeuft' AND l.suchbegriff IS NOT NULL
+    GROUP BY l.suchbegriff
+  `).all();
+  const nachBegriff = {};
+  for (const r of rows) {
+    const lauf = db.prepare(`
+      SELECT lauf_id FROM laeufe WHERE suchbegriff = ? AND gestartet_am = ? AND quelle = 'suche' LIMIT 1
+    `).get(r.begriff, r.letzter_lauf);
+    const memes = lauf ? db.prepare('SELECT COUNT(*) as n FROM pins WHERE lauf_id = ?').get(lauf.lauf_id).n : null;
+    nachBegriff[r.begriff] = { zuletztGesuchtAm: r.letzter_lauf, memesLetztesMal: memes };
+  }
+  return nachBegriff;
+}
+
 // ============================================================
 // Schritt 2 - Bilderkennung (Teil 1) + Endbewertung (Teil 3/4)
 // ============================================================
@@ -898,6 +924,7 @@ module.exports = {
   istAbbruchAngefordert,
   pinsAnzahlFuerLauf,
   begriffeStatistiken,
+  begriffeLetzteLaeufe,
   statusSetzen,
   herzenUndPunkteSetzen,
   phashSetzen,
