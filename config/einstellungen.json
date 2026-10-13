@@ -13,7 +13,7 @@
   "quelleAehnlichePinsAktiv": false,
   "_hinweisTagesplan": "Schritt 4 (2026-10-13): taeglicher Lauf ueber Warteschlange + Suchbegriff-Liste statt Startseite. sammlerStartUhrzeit wird (wie automatikBetrieb) bei JEDER Pruefung live von der Platte gelesen, wirkt also ohne Neustart. Ende bei sammlerZielMemesProTag NEU heruntergeladenen (nicht: Werbung/bereits bekanntem) Pins ODER sammlerMaxLaufzeitMinuten, je nachdem was zuerst eintritt - danach wird der Browser komplett geschlossen. Manuell jederzeit zusaetzlich ueber den Web-UI-Knopf ausloesbar (siehe web.js /api/sammler/jetzt-starten). maxScrollsProSuchbegriff kappt jeden einzelnen Suchbegriff aus der Liste (NICHT die Warteschlange - die laeuft bewusst ungekappt), damit nicht ein Begriff das ganze Zeitbudget verbraucht. aehnlichePinsAusZugeordnetenAnteil kappt den Anteil der 'Aehnliche Pins'-Durchlaeufe (ausgeloest von bereits zugeordneten Memes, neueste zuerst) an der Gesamtzahl Durchlaeufe in diesem Lauf - eine Approximation fuer 'Anteil der Seitenaufrufe', siehe index.js: evtlAehnlichePinsEinschieben.",
   "sammlerStartUhrzeit": "06:00",
-  "sammlerZielMemesProTag": 10,
+  "sammlerZielMemesProTag": 60,
   "sammlerMaxLaufzeitMinuten": 180,
   "maxScrollsProSuchbegriff": 8,
   "aehnlichePinsAusZugeordnetenAnteil": 0.2,
