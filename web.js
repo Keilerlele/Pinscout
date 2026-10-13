@@ -606,6 +606,10 @@ app.post('/api/meme/:id/zuordnen', async (req, res) => {
       body: JSON.stringify({
         slotId, newSlot, img: imgDataUrl, mime, rating: stufeZahl,
         theme: tags?.thema || null, herkunftUrl: pinDetailUrl(pinId),
+        // Punkt 6 (memetool): bis die Hintergrund-Analyse dort fertig ist,
+        // nutzt die VOLL-Pruefung diese bereits vorhandene eigene Wortzahl-
+        // Schaetzung aus der Bilderkennung, statt faelschlich mit 0 zu rechnen.
+        wortanzahlSchaetzung: pin.wortanzahl_im_bild ?? null,
       }),
     });
     const d = await r.json().catch(() => ({}));

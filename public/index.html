@@ -797,7 +797,12 @@ function zdListeRendern() {
       const name = k.part > 1 ? `${zdCap(k.thema)} Pt. ${k.part}` : zdCap(k.thema);
       return `<button class="${klassen.join(' ')}" data-index="${i}"><span>${i === 0 ? '⭐ ' : ''}Neu: ${name}</span><span class="zd-meta">neuer Slot</span></button>`;
     }
-    return `<button class="${klassen.join(' ')}" data-index="${i}"><span>${i === 0 ? '⭐ ' : ''}${k.slot.name}</span><span class="zd-meta">${k.slot.memes} Memes</span></button>`;
+    // Punkt 6 (memetool): Slots mit laufender Hintergrund-Analyse kennzeichnen -
+    // die VOLL-Pruefung (k.slot.full) nutzt bis dahin schon eine Wortzahl-
+    // Schaetzung (siehe web.js: wortanzahlSchaetzung beim Zuordnen), ist also
+    // nicht praezise, bis die Analyse durch ist.
+    const analyseHinweis = k.slot.wirdAnalysiert ? ' · ⏳ wird analysiert' : '';
+    return `<button class="${klassen.join(' ')}" data-index="${i}"><span>${i === 0 ? '⭐ ' : ''}${k.slot.name}</span><span class="zd-meta">${k.slot.memes} Memes${analyseHinweis}</span></button>`;
   }).join('');
 }
 
