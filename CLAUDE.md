@@ -278,6 +278,56 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     zur ohnehin festen Kleinschreib-Enum im KI-Prompt, siehe
     `klassifizierung.js`) - 3 betroffene Altbestand-Pins ("Familie" vs.
     "familie") in der echten DB einmalig korrigiert.
+13. **Startansicht ist IMMER das normale Raster** (`public/index.html`,
+    2026-10-13) - der Durchgeh-Modus startet ausschliesslich ueber den
+    "▶ Durchgehen"-Button, nicht mehr automatisch bei Seitenaufruf/Reload
+    (die alte `?raster=1`-Sonderbehandlung ist dafuer entfallen, jeder
+    Aufruf laedt jetzt dasselbe Raster). Tastaturbedienung INNERHALB des
+    Durchgeh-Modus unveraendert.
+14. **Zuordnen-Dialog (`public/index.html`, 2026-10-13): Suchfeld statt
+    reiner Klickliste.** `#zd_suche` liegt direkt unter dem Stufe-Feld,
+    wird beim Oeffnen automatisch fokussiert+vorbelegt mit dem erkannten
+    Thema des Pins. Volle/fertige Slots werden ausgeblendet (nicht nur
+    deaktiviert+markiert wie vorher). Das Thema eines Slots wird aus
+    `slot.name` abgeleitet (`zdThemaVonSlot()`, gleiche "Pt./Teil
+    N"-Regex wie memecutter_40.html: `stripPt()`), NICHT aus dem
+    gespeicherten `slot.base`-Feld - echte Daten zeigten, dass `base`
+    bei manchen Alt-Slots inkonsistent/falsch ist (z.B. "Auto pt. 3" hatte
+    `base:"auto pt. 3"` statt `"auto"`), waehrend der Name selbst immer
+    korrekt bleibt. `zdKandidatenAktualisieren()` berechnet bei jedem
+    Tastendruck den besten Vorschlag ganz oben (a: offener Slot zum exakt
+    getippten Thema, hoechste Nummer bei mehreren; b: alle Slots des
+    Themas voll -> "Neu: Thema Pt. N+1"; c: Thema unbekannt -> "Neu:
+    Thema") + eine live gefilterte Liste weiterer offener Slots
+    (Substring-Match). Enter uebernimmt den markierten Kandidaten
+    (`ZD.auswahlIndex`, Default 0 = oberster), Pfeil hoch/runter
+    wechselt die Markierung, Esc schliesst. Zahlentasten setzen IMMER
+    die Stufe (auch mit Cursor im Suchfeld) - Ausnahme ist nur das
+    Stufe-Feld selbst (`zd_stufe`), das Ziffern normal entgegennimmt.
+15. **Feste Mindest-Herzen-Grenzen je erkannter Bildsprache
+    (`einstellungen.json`: `mindestHerzenDeutsch`=250,
+    `mindestHerzenEnglisch`=1000, 2026-10-13), IMMER aktiv - ersetzt die
+    Stufe-1-4-Staffelung als Ausschlusskriterium** (die Staffelung selbst
+    bleibt im Code, `endbewertung.js: stufeFuerHerzen`, wird aber
+    praktisch nie mehr erreicht). `sprache_im_bild='unklar'` faellt auf
+    die englische (strengere) Grenze. Zwei Pruefpunkte, NICHT derselbe
+    Mechanismus wie das aeltere, weiterhin per `herzenVorfilterAktiv`
+    abschaltbare Prozent-System (`vorfilterAnteil`/`vorfilterMindestHerzen`,
+    bleibt bestehen, ist orthogonal):
+    - VOR der Bilderkennung (`pipeline.js: vorfilterAnwenden`): die
+      Sprache ist hier noch nicht bekannt, deshalb greift schon die
+      NIEDRIGERE Grenze (`mindestHerzenDeutsch`) als harter, sprachfreier
+      Vorfilter - spart Download+Vision-Kosten, ohne deutsche Memes
+      faelschlich zu verwerfen.
+    - NACH der Bilderkennung (`endbewertung.js: endbewertungDurchfuehren`,
+      `mindestHerzenFuerSprache()`): die sprachspezifische Grenze gilt
+      verbindlich, UNABHAENGIG vom alten `herzenVorfilterAktiv`-Schalter.
+    - Schon gesammelte, noch nicht durchgesehene Pins unter der Grenze
+      werden im Raster ausgeblendet, nicht geloescht
+      (`db.js: memesBedingungenBauen()`, gemeinsames SQL-Fragment
+      `herzenUnterGrenzeSql()`) - Anzahl erscheint in der "Heute"-Zeile
+      (`db.js: kopfstatistiken() -> herzenZuWenig`). Bei der Einfuehrung
+      waren das 430 Pins im echten Bestand.
 
 ## Weboberflaeche (`public/index.html`)
 
@@ -326,10 +376,14 @@ aufklappt und ins Blickfeld scrollt.
   `.env`: `MEMETOOL_URL`/`MEMETOOL_WEB_USER`/`MEMETOOL_WEB_PASS`, die
   Oberflaeche sieht sie nie). Duplikat-Schutz ueber die Pin-URL
   (`herkunftUrl`) laeuft auf memetool-Seite (`mc_sync.js:
-  findMemeByHerkunftUrl`). Die Meme-Analyse (deutscher Text) laeuft NUR im
-  Memecutter-Browser selbst nach (siehe memetool CLAUDE.md/Commit `19f9919`)
-  - ein importiertes Meme zeigt in Pinscout nichts davon, man muss dafuer
-  memecutter_40.html einmal oeffnen.
+  findMemeByHerkunftUrl`). Die Meme-Analyse (deutscher Text) laeuft seit
+  Punkt 6 (2026-10-13, siehe memetool CLAUDE.md) serverseitig im
+  Hintergrund, sofort nach dem Import - NICHT mehr erst, wenn jemand
+  memecutter_40.html oeffnet. Die eigene `wortanzahl_im_bild` wird dabei
+  als `wortanzahlSchaetzung` mitgeschickt (fuer memetools VOLL-Pruefung,
+  solange die Analyse dort noch laeuft). Der Zuordnen-Dialog zeigt
+  Slots mit laufender Analyse als "⏳ wird analysiert" (`s.wirdAnalysiert`
+  aus `/api/memecutter/slots`).
 - **Lernen** (`src/lernen.js`, Sortierung "Gelernt" in der Filterleiste):
   lernt aus `verwendet`/`schon_verwendet` (positiv) vs. `aussortiert`
   (negativ) einfache Merkmalsquoten (Thema, Humor-Typ, Format, Sprache,
@@ -345,9 +399,12 @@ aufklappt und ins Blickfeld scrollt.
 
 - **2026-10-13 (spaeter am Tag): Punkt 4+5 (Filterleiste/Themen-Casing +
   allgemeine Schleifenwaechter) - ABGESCHLOSSEN, siehe "Feste Regeln"
-  #11/#12.** Hinweis des Nutzers nannte Punkte "4" und "5" - Punkte 1-3
-  einer vermutlich laengeren Liste sind in dieser Unterhaltung nie
-  angekommen (Nutzer bei Bedarf fragen, falls da noch etwas fehlt).
+  #11/#12.**
+- **2026-10-13 (noch spaeter am Tag): Punkte 1-3 (Startansicht, Zuordnen-
+  Dialog, Mindest-Herzen) + Punkte 6-7 fuer memetool - ABGESCHLOSSEN,
+  siehe "Feste Regeln" #13/#14/#15 und memetool CLAUDE.md.** Die Punkte
+  1-3 waren die zuvor fehlenden Punkte aus der obigen Liste, sind damit
+  nachtraeglich eingetroffen und erledigt.
 - **2026-10-13: 429-Ursachen-Untersuchung + Umbau auf Suche statt
   Startseite (Schritt 0-5) - ABGESCHLOSSEN, Sammler wieder aktiv:**
   - Schritt 0 (ohne jede Anfrage): erneuter Vollaudit - kein Prozess/Cron
