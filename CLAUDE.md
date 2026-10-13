@@ -236,6 +236,48 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     aber echter Ressourcenverbrauch). Der Marker wird SOFORT gesetzt, wenn
     der grosse Lauf beschlossen wird (vor `browserStarten()`), nicht erst
     nach einem erfolgreichen Abschluss.
+11. **Allgemeine Schleifenwaechter (`index.js`/`db.js`, 2026-10-13, nach dem
+    DRITTEN unkontrollierten Loop-Vorfall) - UNABHAENGIG von der
+    jeweiligen Ursache, zusaetzlich zu allen anderen Notbremsen:**
+    - `haupt()`s `while(true)`-Schleife hat eine UNBEDINGTE Mindestpause
+      (`einstellungen.mindestSchleifenpauseMs`, Default 3000ms) als
+      ALLERERSTE Zeile jeder Runde, vor jeder Bedingung - verhindert, dass
+      eine kuenftige Logik-Luecke jemals zu 0ms zwischen zwei Runden
+      fuehrt (genau das war der Vorfall, siehe Regel #10 oben).
+    - Feste Stunden-/Minuten-Eimer (`db.js: browserStartsZaehlen()` /
+      `laeufeZaehlen()` / `fehlerZaehlen()`, Limits
+      `waechterMaxBrowserStartsProStunde`/`waechterMaxLaeufeProStunde`/
+      `waechterMaxFehlerProMinute` in `einstellungen.json`, Default
+      10/20/5). `laeufeZaehlen()`/`fehlerZaehlen()` werden auch im
+      "Aehnliche Pins"-Pfad geprueft (der Fehler dort sonst nie
+      weiterwirft).
+    - Bei Ueberschreitung: `WaechterError` -> `db.js: waechterAusloesen()`
+      setzt einen DAUERHAFTEN, DB-gestuetzten Stopp (`laufsteuerung.
+      waechter_ausgeloest`) - **ueberlebt einen pm2-Neustart** (der Check
+      steht am Schleifenanfang, vor allem anderen), **kein automatischer
+      Neustart-Versuch**. Deutlicher Banner in der Oberflaeche
+      (`#waechterbanner`, gleiches Muster wie der Pinterest-Sperre-
+      Banner), Zuruecksetzen NUR explizit per Button (`POST
+      /api/waechter/zuruecksetzen` -> `db.js: waechterZuruecksetzen()`).
+    - Getestet per Simulation (Zaehler isoliert hochgezaehlt, Schwelle
+      ueberschritten, `waechterAusloesen()` manuell ausgeloest) - der
+      echte laufende `pinscout`-Prozess erkannte den DB-Marker innerhalb
+      der naechsten Runde (~Sekunden) und hielt sich selbst an, Banner im
+      echten Browser sichtbar+funktionsfaehig.
+12. **Filterleiste (`public/index.html`, 2026-10-13) zeigt nur noch
+    Sortierung, Thema, Mindest-Stufe (EIN Dropdown "ab Stufe N", ersetzt
+    die alten von/bis-Felder), den "Sprache prüfen"-Hinweis-Chip (nur
+    sichtbar wenn `d.statistiken.sprachePruefen > 0`, Klick togglet
+    `spracheProblem`) und den "Durchgehen"-Button.** Sprachen/Quellen/
+    Suchbegriffe liegen unter einklappbarem "Mehr Filter"
+    (`#mehr_filter_kopf`/`#mehr_filter_inhalt`, gleiches Auf/Zu-Muster wie
+    die Steuerung-"Erweitert"-Sektion). "nur unbenutzte" ist fest auf an
+    verdrahtet (keine Checkbox mehr, Backend unveraendert). **Themen-
+    Grossschreibung wird vereinheitlicht** (`db.js: visionErgebnisSpeichern()`
+    normalisiert `tags.thema` IMMER zu `trim().toLowerCase()`, zusaetzlich
+    zur ohnehin festen Kleinschreib-Enum im KI-Prompt, siehe
+    `klassifizierung.js`) - 3 betroffene Altbestand-Pins ("Familie" vs.
+    "familie") in der echten DB einmalig korrigiert.
 
 ## Weboberflaeche (`public/index.html`)
 
@@ -301,6 +343,11 @@ aufklappt und ins Blickfeld scrollt.
 
 ## Offene Punkte
 
+- **2026-10-13 (spaeter am Tag): Punkt 4+5 (Filterleiste/Themen-Casing +
+  allgemeine Schleifenwaechter) - ABGESCHLOSSEN, siehe "Feste Regeln"
+  #11/#12.** Hinweis des Nutzers nannte Punkte "4" und "5" - Punkte 1-3
+  einer vermutlich laengeren Liste sind in dieser Unterhaltung nie
+  angekommen (Nutzer bei Bedarf fragen, falls da noch etwas fehlt).
 - **2026-10-13: 429-Ursachen-Untersuchung + Umbau auf Suche statt
   Startseite (Schritt 0-5) - ABGESCHLOSSEN, Sammler wieder aktiv:**
   - Schritt 0 (ohne jede Anfrage): erneuter Vollaudit - kein Prozess/Cron
