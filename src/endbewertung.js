@@ -11,7 +11,13 @@
 // falls das Rang-Modell je zurueckgebraucht wird).
 
 const db = require('./db');
-const { weicheMarkierungen } = require('./klassifizierung');
+// weicheMarkierungen() wird hier bewusst NICHT mehr importiert/aufgerufen -
+// Aufgabe 2 Punkt 2 (2026-10-26, Nutzer-Vorgabe): der Punkte-Abzug dafuer
+// ist deaktiviert, die Funktion selbst bleibt unangetastet in
+// klassifizierung.js stehen (auch weiterhin dort exportiert) und wird vom
+// Sprach-Button in web.js nicht mehr fuer einen Abzug genutzt (public/
+// index.html zeigt echte_personen/witz_uebersetzbar/videobild stattdessen
+// direkt als Hinweis-Badges an, ohne Umweg ueber diese Funktion).
 const { pinInAusgabeVerschieben } = require('./ablage');
 
 // Stufe 5-10: aus rang_punkte.json, absteigend nach minHerzen sortiert -
@@ -22,7 +28,14 @@ const { pinInAusgabeVerschieben } = require('./ablage');
 // auf 'de' zurueck (gleiche Konvention wie vorher pipeline.js:
 // punkteBerechnen - "alles was nicht explizit 'en' ist, gilt als deutsch").
 function stufeFuerHerzen(herzen, sprache, rangPunkteConfig) {
-  const tabelle = sprache === 'en' ? rangPunkteConfig.sprachen.en : rangPunkteConfig.sprachen.de;
+  // Aufgabe 2 Punkt 2 (2026-10-26): 'unklar' faellt auf die englische
+  // (strengere) Tabelle, NICHT mehr auf die deutsche - gleiche Konvention
+  // wie mindestHerzenFuerSprache() unten. Vorher landete 'unklar' hier in
+  // der de-Tabelle (nur sprache==='en' wurde geprueft), WAEHREND endbewer-
+  // tungDurchfuehren() fuer 'unklar' diese Funktion ohnehin nie aufrief,
+  // sondern hart Stufe 1 vergab (siehe dort) - beide Stellen mussten
+  // zusammen korrigiert werden, siehe Commit-Nachricht.
+  const tabelle = (sprache === 'en' || sprache === 'unklar') ? rangPunkteConfig.sprachen.en : rangPunkteConfig.sprachen.de;
   for (const zeile of tabelle) {
     if (herzen >= zeile.minHerzen) return zeile.stufe;
   }
@@ -63,15 +76,24 @@ function endbewertungDurchfuehren(conn, einstellungen, rangPunkteConfig, log) {
       herzenAbgelehnt++;
       continue;
     }
-    // Schritt B1: "unklar" (sprache_pruefen=1) bekommt bewusst KEINE
-    // automatische Stufe nach der deutschen/englischen Tabelle - die waere
-    // reine Raterei, welche der beiden Tabellen ueberhaupt gilt. Stattdessen
-    // niedrigste Stufe (sortiert von selbst nach hinten) bis der Nutzer die
-    // Sprache per Sprach-Button bestaetigt (siehe web.js: der Button
-    // berechnet die Stufe dann ganz normal ueber stufeFuerHerzen neu).
-    const stufe = pin.sprache_im_bild === 'unklar'
-      ? 1
-      : Math.max(1, stufeFuerHerzen(pin.herzen, pin.sprache_im_bild, rangPunkteConfig) - weicheMarkierungen(pin).length);
+    // Aufgabe 2 Punkt 2 (2026-10-26, echter Fehlerbericht: Hamster-Pin mit
+    // 2310 Herzen/"unklar" zeigte Stufe 1 statt 6): die alte Sonderregel
+    // unten gab "unklar" IMMER hart Stufe 1, unabhaengig von der Herzzahl -
+    // das war nie "pruefen vor automatischer Stufe" (wie der Kommentar
+    // sagte), sondern schlicht falsch, sobald "unklar" trotzdem genug
+    // Herzen hatte. Jetzt: ganz normal ueber stufeFuerHerzen (die "unklar"
+    // jetzt selbst auf die englische Tabelle legt, siehe oben) - der
+    // Sprach-Button in web.js bleibt trotzdem sinnvoll, weil er bei
+    // tatsaechlich 'de' die (niedrigere) deutsche Tabelle nachtraegt.
+    //
+    // Abzug fuer weiche Markierungen (echte_personen/nicht_uebersetzbar/
+    // videobild) ABSICHTLICH DEAKTIVIERT (Nutzer-Vorgabe 2026-10-26): sollen
+    // nur noch als Hinweis in der Oberflaeche erscheinen (siehe
+    // public/index.html), nicht mehr die Punktzahl senken. Die Funktion
+    // bleibt bewusst im Code/Import stehen (fuer die Hinweis-Anzeige UND
+    // falls die Abzugslogik spaeter wieder gebraucht wird), wird hier nur
+    // nicht mehr auf "stufe" angewendet.
+    const stufe = stufeFuerHerzen(pin.herzen, pin.sprache_im_bild, rangPunkteConfig);
     db.endbewertungErgebnisSetzen(conn, pin.pin_id, { rang: null, punkte: stufe, punkteVorlaeufig: false });
     bewertet++;
   }

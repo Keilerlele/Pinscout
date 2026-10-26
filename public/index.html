@@ -46,6 +46,7 @@
   .badge { background: rgba(0,0,0,.65); border-radius: 6px; padding: 2px 7px; font-size: 12px; font-weight: 600; }
   .badge.punkte { color: var(--banana); }
   .badge.herzen { color: #ff7a99; }
+  .badge.hinweis { color: #aaa; font-weight: 500; }
   .vorlaeufig-marker { position: absolute; top: 6px; right: 6px; background: rgba(230,85,90,.85); color: #fff; font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 6px; }
   .kachel.hat-vorlaeufig .vorlaeufig-marker { display: block; }
   .kachel-info { padding: 6px 8px; font-size: 12px; color: var(--dim); display: flex; justify-content: space-between; gap: 6px; }
@@ -475,8 +476,12 @@ async function filterOptionenLaden() {
 // ============================================================
 // Raster + Nachladen beim Scrollen
 // ============================================================
+const WEICHE_MARKIERUNG_LABEL = { echte_personen: '🧑 echte Personen', nicht_uebersetzbar: '🌐 schwer übersetzbar', videobild: '🎞 Video-Standbild' };
 function memeKachelHtml(m, index) {
   const vorlaeufig = m.punkte_vorlaeufig ? '<span class="vorlaeufig-marker">vorläufig</span>' : '';
+  // Aufgabe 2 Punkt 2: frueher ein stiller Punkte-Abzug, jetzt nur noch
+  // Hinweis-Badges - AENDERN NICHT die Punktzahl (siehe endbewertung.js).
+  const hinweise = (m.weicheMarkierungen || []).map(k => `<span class="badge hinweis" title="zaehlt nicht mehr fuer die Punktzahl">${WEICHE_MARKIERUNG_LABEL[k] || k}</span>`).join('');
   return `
     <div class="kachel ${m.punkte_vorlaeufig ? 'hat-vorlaeufig' : ''}" data-index="${index}" data-pin="${m.pin_id}" title="${(m.kurzbeschreibung || '').replace(/"/g, '&quot;')}">
       ${vorlaeufig}
@@ -484,6 +489,7 @@ function memeKachelHtml(m, index) {
       <div class="badges">
         <span class="badge punkte">${m.punkte ?? '?'} Pkt</span>
         <span class="badge herzen">♥ ${m.herzen ?? '?'}</span>
+        ${hinweise}
       </div>
       <div class="kachel-info">
         <span>${m.thema || '–'}</span>

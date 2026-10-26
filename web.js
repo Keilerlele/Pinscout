@@ -407,6 +407,11 @@ function memeFuersFrontendFormen(row) {
     thema: tags?.thema ?? null,
     sprache_im_bild: row.sprache_im_bild,
     sprache_pruefen: !!row.sprache_pruefen,
+    // Aufgabe 2 Punkt 2 (2026-10-26): frueher ein stiller Punkte-Abzug
+    // (siehe endbewertung.js), jetzt nur noch als Hinweis-Liste fuers
+    // Raster - weicheMarkierungen() bleibt dieselbe Funktion/Logik,
+    // bestimmt nur nicht mehr die Punktzahl.
+    weicheMarkierungen: weicheMarkierungen(row),
     humor_typ: tags?.humor_typ ?? null,
     wortanzahl_im_bild: row.wortanzahl_im_bild,
     kurzbeschreibung: tags?.kurzbeschreibung ?? null,
@@ -541,9 +546,11 @@ app.post('/api/meme/:id/sprache', (req, res) => {
   const pin = dbMod.pinHolen(conn, pinId);
   if (!pin) return res.status(404).json({ ok: false, fehler: 'Pin nicht gefunden.' });
   dbMod.spracheImBildKorrigieren(conn, pinId, neueSprache);
-  const rohStufe = stufeFuerHerzen(pin.herzen, neueSprache, rangPunkteConfig);
-  const abzug = weicheMarkierungen(pin).length;
-  const stufe = Math.max(1, rohStufe - abzug);
+  // Aufgabe 2 Punkt 2 (2026-10-26): kein Abzug mehr fuer weiche
+  // Markierungen (Nutzer-Vorgabe, siehe endbewertung.js) - der Sprach-
+  // Button berechnet die Stufe jetzt genauso wie die Endbewertung selbst,
+  // nur direkt aus Herzen+Sprache.
+  const stufe = stufeFuerHerzen(pin.herzen, neueSprache, rangPunkteConfig);
   dbMod.endbewertungErgebnisSetzen(conn, pinId, { rang: null, punkte: stufe, punkteVorlaeufig: false });
   res.json({ ok: true, sprache: neueSprache, punkte: stufe });
 });
