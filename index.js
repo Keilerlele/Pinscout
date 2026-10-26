@@ -152,11 +152,23 @@ async function warteUnterbrechbar(conn, gesamtMs, startZeitpunkt, maxMinuten) {
 // lokale Serverzeit) bereits erreicht? ">=" statt "===", damit ein kurz
 // verpasster Moment (Prozess war z.B. gerade in einem anderen Lauf
 // beschaeftigt) nicht bis zum naechsten Tag wartet.
+// Aufgabe 3 Punkt 1 (2026-10-26, Nutzer-Rueckfrage): der Server laeuft mit
+// fester Systemzeitzone Etc/UTC (keine eigene Sommerzeit, siehe
+// `timedatectl`). Vorher verglich diese Funktion gegen jetzt.getHours() -
+// also UTC-Stunden - wodurch "06:00" in Wahrheit 08:00 deutscher
+// Sommerzeit (MESZ, UTC+2) entsprach und seit der Zeitumstellung am
+// 25.10. auf 07:00 deutscher Winterzeit (MEZ, UTC+1) gerutscht ist (echt
+// nachgestellt: zeitplanErreicht gegen feste UTC-Zeitpunkte vor/nach dem
+// 25.10. getestet). Jetzt explizit gegen die Uhrzeit in Europe/Berlin
+// verglichen, damit der Tagesplan ganzjaehrig (inkl. kuenftiger
+// Zeitumstellungen) zur selben deutschen Uhrzeit startet.
 function zeitplanErreicht(startUhrzeit) {
   const teile = String(startUhrzeit || '06:00').split(':').map(Number);
   const [stunde, minute] = [teile[0] || 0, teile[1] || 0];
-  const jetzt = new Date();
-  return jetzt.getHours() > stunde || (jetzt.getHours() === stunde && jetzt.getMinutes() >= minute);
+  const parts = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());
+  const jetztStunde = Number(parts.find(p => p.type === 'hour').value);
+  const jetztMinute = Number(parts.find(p => p.type === 'minute').value);
+  return jetztStunde > stunde || (jetztStunde === stunde && jetztMinute >= minute);
 }
 
 // Eindeutige ID fuer einen Sammel-Durchlauf - gruppiert alle in diesem Lauf
