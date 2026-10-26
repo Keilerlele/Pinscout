@@ -395,6 +395,33 @@ aufklappt und ins Blickfeld scrollt.
   Zeitraeumen oder ein zu kleines/neues Test-Fenster. Spaeter mit mehr
   Entscheidungen erneut pruefen.
 
+## Schritt 6 (2026-10-26): Stufen-Bewertung + Tagesplan-Zeitzone
+
+- **"unklar" bekam bis zu diesem Fix hart Stufe 1, unabhaengig von der
+  Herzzahl** (`src/endbewertung.js: endbewertungDurchfuehren()`, echter
+  Fehlerbericht: Hamster-Pin mit 2310 Herzen/"unklar" zeigte Stufe 1
+  statt 6). `stufeFuerHerzen()` legt "unklar" jetzt auf dieselbe
+  (strengere) englische Tabelle wie `mindestHerzenFuerSprache()` - vorher
+  wurde fuer "unklar" ueberhaupt nicht ueber die Tabelle gerechnet.
+- **Punkt-Abzug fuer weiche Markierungen (echte_personen/
+  nicht_uebersetzbar/videobild) ist deaktiviert** (Nutzer-Vorgabe
+  2026-10-26) - `weicheMarkierungen()` (`klassifizierung.js`) bleibt
+  unveraendert bestehen, wird aber von `endbewertung.js` nicht mehr fuer
+  die Punktzahl aufgerufen. Stattdessen liefert `web.js:
+  memeFuersFrontendFormen()` ein `weicheMarkierungen[]`-Feld pro Meme,
+  `public/index.html` zeigt es als neutrale Hinweis-Badges
+  (🧑/🌐/🎞, Klasse `.badge.hinweis`) im Raster - rein informativ,
+  aendert nichts an der Punktzahl/Sortierung.
+- **Tagesplan-Start lief faktisch nach UTC, nicht nach deutscher Zeit**
+  (Server-Systemzeitzone ist `Etc/UTC`, siehe `timedatectl` - keine
+  eigene Sommerzeit). `index.js: zeitplanErreicht()` verglich gegen
+  `jetzt.getHours()` (= UTC-Stunden) - "06:00" bedeutete dadurch vor der
+  Zeitumstellung am 25.10. tatsaechlich 08:00 deutscher Zeit (MESZ,
+  UTC+2), seitdem 07:00 (MEZ, UTC+1). Jetzt explizit gegen
+  `Intl.DateTimeFormat(..., {timeZone:'Europe/Berlin'})` verglichen -
+  startet ganzjaehrig, auch ueber kuenftige Zeitumstellungen hinweg, zur
+  selben deutschen Uhrzeit.
+
 ## Offene Punkte
 
 - **2026-10-13 (spaeter am Tag): Punkt 4+5 (Filterleiste/Themen-Casing +
