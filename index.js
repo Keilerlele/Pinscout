@@ -28,7 +28,7 @@ const fs = require('fs');
 const path = require('path');
 const dbMod = require('./src/db');
 const { browserStarten, pruefeAngemeldet, PinterestGesperrtError, TageslimitErreichtError } = require('./src/browser');
-const { seiteMitschneiden, warte } = require('./src/mitschnitt');
+const { seiteMitschneiden, warte, zufaelligeWartezeit } = require('./src/mitschnitt');
 const { suchUrl, pinDetailUrl, themaFuerBegriff, flacheSucheListe } = require('./src/quellen');
 const { herzenSicherstellen, vorfilterAnwenden } = require('./src/pipeline');
 const { bildHerunterladenUndHashen, findeDuplikat } = require('./src/bild');
@@ -490,6 +490,10 @@ async function taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange }
   let leerHintereinander = 0;
   let suchDurchlaeufe = 0;
   let aehnlicheDurchlaeufe = 0;
+  // Auftrag 2026-11-16: wie viele Suchbegriff-LISTEN-Eintraege (nicht
+  // Warteschlange) in Folge auch nach Wiederholung endgueltig gescheitert
+  // sind - siehe einenListenEintragMitRetryAbarbeiten() unten.
+  let begriffFehlerHintereinander = 0;
   const backoffStufen = live.sammlerLeerBackoffMinuten ?? [5, 15, 60];
   const abbruchSchwelle = live.sammlerLeerDurchlaufAbbruch ?? 3;
   const maxScrollsProBegriff = live.maxScrollsProSuchbegriff ?? 8;
@@ -537,6 +541,58 @@ async function taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange }
     return true;
   }
 
+  // Auftrag 2026-11-16 (Diagnose siehe CLAUDE.md: gelegentlicher
+  // page.goto-Timeout bei der Suchseite, ~20-30%, KEINE Pinterest-Sperre -
+  // trat am 14./15.11. je einmal mitten in der Suchbegriff-Liste auf und
+  // beendete dabei den KOMPLETTEN restlichen Tageslauf, weil
+  // einenDurchlaufAusfuehren() seinen Fehler ungefangen bis hier
+  // durchgereicht hat). Macht NUR die Liste (Schritt 2 unten) robust gegen
+  // einen einzelnen Fehlschlag - GENAUSO wie die Warteschlange (Schritt 1)
+  // es durch haupt()s eigene Wiederanlauf-Schleife bereits ist, die hier
+  // bewusst unveraendert bleibt.
+  //
+  // Pro Begriff: 1 Wiederholungsversuch nach kurzer Pause (20-30s), dann
+  // Begriff ueberspringen (persistenter Fehler-Zustand in begriffe_fehler,
+  // siehe db.js - NICHT als "zuletzt gesucht" gewertet, begriffeLetzteLaeufe()
+  // schliesst status='fehler' seit diesem Auftrag aus). 3 Begriffe
+  // HINTEREINANDER endgueltig gescheitert -> Verdacht auf eine leise
+  // Blockade, Liste wird fuer heute beendet (wirft einen normalen Error,
+  // der ganz regulaer durch den bestehenden Fehler-Pfad in haupt() laeuft -
+  // KEIN zweiter, paralleler Zaehler, der dort schon vorhandene
+  // fehlerHintereinander/maxFehlerHintereinander-Mechanismus greift dadurch
+  // automatisch mit). Echte Blockade-Erkennung (429, PinterestGesperrtError)
+  // und alle anderen Abbruch-Bedingungen werden SOFORT weitergeworfen,
+  // genau wie bisher - daran aendert sich nichts.
+  async function einenListenEintragMitRetryAbarbeiten(eintrag) {
+    for (let versuch = 1; versuch <= 2; versuch++) {
+      try {
+        const weiter = await einenEintragAbarbeiten(
+          { typ: 'suche', begriff: eintrag.begriff, sprache: eintrag.sprache, thema: eintrag.thema },
+          null,
+          maxScrollsProBegriff,
+        );
+        begriffFehlerHintereinander = 0;
+        dbMod.begriffErfolgVermerken(conn, eintrag.begriff);
+        return weiter;
+      } catch (e) {
+        if (e instanceof LaufAbgebrochenError || e instanceof TageslimitErreichtError || e instanceof PinterestGesperrtError || e instanceof WaechterError) throw e;
+        if (versuch === 1) {
+          const wartenMs = zufaelligeWartezeit(20000, 30000);
+          log(`[start] Begriff "${eintrag.begriff}" fehlgeschlagen (${e.message}) - ein Wiederholungsversuch in ${Math.round(wartenMs / 1000)}s.`);
+          await warteUnterbrechbar(conn, wartenMs, startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
+          continue;
+        }
+        log(`[start] Begriff "${eintrag.begriff}" nach Wiederholung endgueltig gescheitert (${e.message}) - wird fuer heute uebersprungen.`);
+        dbMod.begriffFehlerVermerken(conn, eintrag.begriff, e.message);
+        begriffFehlerHintereinander++;
+        if (begriffFehlerHintereinander >= 3) {
+          throw new Error(`3 Suchbegriffe hintereinander fehlgeschlagen (zuletzt "${eintrag.begriff}") - moeglicher leiser Blockade-Verdacht, Suchbegriff-Liste wird fuer heute beendet (keine automatische 24h-Sperre, das bleibt echten 429/Sperr-Erkennungen vorbehalten).`);
+        }
+        return true; // ueberspringen, naechster Begriff
+      }
+    }
+  }
+
   try {
     // 1. Warteschlange komplett zuerst, in Nutzer-Reihenfolge - UNABHAENGIG
     // vom Tagesziel (Nutzer-Vorgabe: "zuerst ALLE Eintraege der
@@ -562,11 +618,7 @@ async function taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange }
       for (const eintrag of reihenfolge) {
         if (gesamtHeruntergeladen >= live.sammlerZielMemesProTag) break;
         pruefeZeitlimit(startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
-        const weiter = await einenEintragAbarbeiten(
-          { typ: 'suche', begriff: eintrag.begriff, sprache: eintrag.sprache, thema: eintrag.thema },
-          null,
-          maxScrollsProBegriff,
-        );
+        const weiter = await einenListenEintragMitRetryAbarbeiten(eintrag);
         if (!weiter) return;
       }
     }

@@ -108,6 +108,19 @@ function oeffneDatenbank() {
       id                  INTEGER PRIMARY KEY CHECK (id = 1),
       abbruch_angefordert INTEGER DEFAULT 0
     );
+
+    -- Auftrag 2026-11-16: Suchbegriff-Liste soll wie die Warteschlange
+    -- robust gegen einzelne Fehlschlaege werden. Haelt pro Begriff NUR den
+    -- aktuellen Fehler-Zustand (kein Verlauf) - wird bei jedem erfolgreichen
+    -- Lauf dieses Begriffs komplett geloescht (siehe begriffErfolgVermerken),
+    -- bei jedem (nach Wiederholung endgueltigen) Fehlschlag neu angelegt
+    -- bzw. hochgezaehlt (siehe begriffFehlerVermerken).
+    CREATE TABLE IF NOT EXISTS begriffe_fehler (
+      begriff             TEXT PRIMARY KEY,
+      letzter_fehlschlag_am TEXT,
+      grund               TEXT,
+      tage_hintereinander INTEGER DEFAULT 0
+    );
   `);
   db.prepare(`INSERT OR IGNORE INTO laufsteuerung (id, abbruch_angefordert) VALUES (1, 0)`).run();
   // ERST migrieren (ALTER TABLE fuer lauf_id etc. auf einer bestehenden,
@@ -664,11 +677,19 @@ function begriffeStatistiken(db) {
 // Begriff, dessen Pins ueber lauf_id gezaehlt). Wird fuer die
 // "laengste nicht gesucht zuerst"-Reihenfolge beim naechsten Lauf gebraucht
 // (siehe index.js: naechsterSuchbegriffAusListe()).
+// Fix (Auftrag 2026-11-16): ein fehlgeschlagener Lauf (status='fehler', z.B.
+// durch den gelegentlichen page.goto-Timeout, siehe CLAUDE.md) zaehlte hier
+// bisher als "gesucht" - der Begriff wanderte dadurch faelschlich ans Ende
+// der "laengste nicht gesucht zuerst"-Reihenfolge, obwohl de facto NICHTS
+// gefunden wurde. Jetzt zusaetzlich 'fehler' ausgeschlossen (neben dem schon
+// vorher ausgeschlossenen 'laeuft') - ein Begriff bleibt nach einem
+// Fehlschlag vorne in der Reihenfolge und wird beim naechsten Lauf erneut
+// versucht, bis er einmal wirklich durchlief.
 function begriffeLetzteLaeufe(db) {
   const rows = db.prepare(`
     SELECT l.suchbegriff as begriff, MAX(l.gestartet_am) as letzter_lauf
     FROM laeufe l
-    WHERE l.quelle = 'suche' AND l.status != 'laeuft' AND l.suchbegriff IS NOT NULL
+    WHERE l.quelle = 'suche' AND l.status NOT IN ('laeuft', 'fehler') AND l.suchbegriff IS NOT NULL
     GROUP BY l.suchbegriff
   `).all();
   const nachBegriff = {};
@@ -679,6 +700,42 @@ function begriffeLetzteLaeufe(db) {
     const memes = lauf ? db.prepare('SELECT COUNT(*) as n FROM pins WHERE lauf_id = ?').get(lauf.lauf_id).n : null;
     nachBegriff[r.begriff] = { zuletztGesuchtAm: r.letzter_lauf, memesLetztesMal: memes };
   }
+  return nachBegriff;
+}
+
+// Auftrag 2026-11-16 (Suchbegriff-Liste robust gegen Einzelfehler, wie die
+// Warteschlange schon ist): wird aufgerufen, wenn ein Begriff auch nach
+// einem Wiederholungsversuch endgueltig scheitert - "tage_hintereinander"
+// zaehlt dabei bewusst "wie oft hintereinander beim TATSAECHLICHEN Versuch
+// gescheitert", nicht Kalendertage (ein Begriff kommt ja nicht jeden Tag an
+// die Reihe) - 3 in Folge sollen in der Oberflaeche deutlich auffallen.
+function begriffFehlerVermerken(db, begriff, grund) {
+  const jetzt = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO begriffe_fehler (begriff, letzter_fehlschlag_am, grund, tage_hintereinander)
+    VALUES (?, ?, ?, 1)
+    ON CONFLICT(begriff) DO UPDATE SET
+      letzter_fehlschlag_am = excluded.letzter_fehlschlag_am,
+      grund = excluded.grund,
+      tage_hintereinander = tage_hintereinander + 1
+  `).run(begriff, jetzt, String(grund || '').slice(0, 300));
+}
+
+// Loescht den Fehler-Zustand komplett (nicht nur zuruecksetzen) - ein
+// Begriff, der wieder erfolgreich lief, soll in der Oberflaeche sofort
+// wieder unauffaellig sein, kein "alter" Fehlertext soll stehen bleiben.
+function begriffErfolgVermerken(db, begriff) {
+  db.prepare(`DELETE FROM begriffe_fehler WHERE begriff = ?`).run(begriff);
+}
+
+// Fuer die Oberflaeche (/api/begriffe, siehe web.js) - gleiches Muster wie
+// begriffeStatistiken()/begriffeLetzteLaeufe() oben (Map statt Array, damit
+// der Aufrufer einfach per Begriff nachschlagen kann).
+function begriffeFehlerAlle(db) {
+  const rows = db.prepare(`SELECT begriff, letzter_fehlschlag_am, grund, tage_hintereinander FROM begriffe_fehler`).all();
+  const nachBegriff = {};
+  for (const r of rows) nachBegriff[r.begriff] = { letzterFehlschlagAm: r.letzter_fehlschlag_am, grund: r.grund, tageHintereinander: r.tage_hintereinander };
+  return nachBegriff;
   return nachBegriff;
 }
 
@@ -1072,6 +1129,9 @@ module.exports = {
   pinsAnzahlFuerLauf,
   begriffeStatistiken,
   begriffeLetzteLaeufe,
+  begriffFehlerVermerken,
+  begriffErfolgVermerken,
+  begriffeFehlerAlle,
   naechsterZugeordneterFuerAehnliche,
   aehnlicheAusgeloestSetzen,
   statusSetzen,

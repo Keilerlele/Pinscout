@@ -245,6 +245,10 @@ app.get('/api/begriffe', (req, res) => {
   // Schritt 3: zusaetzlich "zuletzt gesucht am"/"Memes beim letzten Mal" -
   // ANDERS als statistik oben (das ist kumuliert ueber alle Laeufe jemals).
   const letzteLaeufe = dbMod.begriffeLetzteLaeufe(conn);
+  // Auftrag 2026-11-16: persistenter Fehler-Zustand pro Begriff (siehe
+  // db.js: begriffFehlerVermerken/begriffErfolgVermerken) - additiv neben
+  // statistik/letzteLaeufe oben, gleiches Spread-Muster.
+  const fehlerStatus = dbMod.begriffeFehlerAlle(conn);
   const themen = [];
   for (const [thema, sprachen] of Object.entries(begriffeConfig)) {
     if (thema.startsWith('_')) continue;
@@ -256,6 +260,7 @@ app.get('/api/begriffe', (req, res) => {
           sprache, begriff, aktiv,
           ...( statistik[begriff] || { gefunden: 0, angenommen: 0 } ),
           ...( letzteLaeufe[begriff] || { zuletztGesuchtAm: null, memesLetztesMal: null } ),
+          ...( fehlerStatus[begriff] || { letzterFehlschlagAm: null, grund: null, tageHintereinander: 0 } ),
         });
       }
     }
