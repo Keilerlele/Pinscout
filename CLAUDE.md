@@ -362,6 +362,43 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     wiederholt, der zweite Versuch gelang, die Liste lief normal bis zum
     Tagesziel weiter (125/60 Memes, keine Sperre, kein Waechter). Commit
     `8843b83`.
+17. **Text-Filter: mindestens 2 "echte" Woerter, "unklar" mit genug Text auf
+    die deutsche Herzen-Grenze (2026-11-17).** Neue harte Aussortier-Stufe
+    `status='ohne_text'` (`vision.js`, zwischen `kein_meme` und
+    `falsche_sprache`): ein Fund braucht mindestens `mindestWoerterText`
+    (Startwert 2, `einstellungen.json`) "echte" Woerter in `original_text` -
+    Wasserzeichen/Plattform-Namen, `@`Benutzernamen, Links und einzelne
+    Buchstaben/Ziffern zaehlen NICHT (`src/klassifizierung.js:
+    echteWortanzahl`/`hatGenugText`). Nicht geloescht: versteckter Bereich
+    "Ohne Text" unter Erweitert (`GET /api/ohne-text`), Knopf "Zurück in die
+    Durchsicht" (`POST /api/meme/:id/ohne-text-zurueckholen` -> setzt
+    `status='vorgemerkt'`, wird vom naechsten normalen `vision.js`-Zyklus
+    ganz regulaer bewertet, keine Spezialbehandlung noetig).
+    `tags.original_text === null/undefined` (die KI hat das Feld technisch
+    gar nicht geliefert, ANDERS als ein echtes leeres `""`) gilt als
+    Fehlschlagen der Texterkennung - wird NICHT aussortiert, nur geloggt.
+    `src/endbewertung.js: mindestHerzenFuerSprache()` bekam eine neue
+    Ausnahme: hat ein `'unklar'`-Fund (franc konnte die Sprache nicht sicher
+    bestimmen) trotzdem genug echten Text, gilt die deutsche (250) statt der
+    englischen (1000) Grenze - `'unklar'` ist dann ein reines
+    Sprach-Rateproblem, kein Text-Mangel. Echtes `'en'` bleibt unveraendert
+    bei 1000. Lauf-Verlauf zaehlt "ohne Text aussortiert" zusaetzlich mit.
+    Getestet ohne Pinterest-Anfragen (Logik isoliert mit 20+ Faellen,
+    DB-Funktionen gegen eine Kopie von `pins.db`, Oberflaeche live nur
+    lesend gegen `pinscout-web` geprueft) und durch einen echten,
+    fehlerfreien `vision.js`-Zyklus nach dem Neustart bestaetigt. Commit
+    `784aebf`.
+    **Nebenbefund beim Testen (kein Datenschaden, aber erwaehnenswert):**
+    ein versehentliches `node -e "require('./vision.js')"` (sollte nur
+    `require('./src/endbewertung')` pruefen, `vision.js` fuehrt aber seinen
+    `haupt()`-Loop beim `require` selbst aus) lief ca. 1-3 Minuten lang
+    parallel zum regulaer laufenden `pinscout-vision`-Prozess, bevor es
+    bemerkt und beendet wurde - hat dabei ca. 20 echte Pins mit der (schon
+    fertigen, korrekten) neuen Logik klassifiziert, inkl. echter
+    Anthropic-API-Kosten fuer diese Pins. Kein Fehler in den Ergebnissen
+    selbst, nur ausserhalb des kontrollierten Neustart-Zeitpunkts passiert -
+    Lehre: so ein Skript NIE per `require()` pruefen, nur per `node -c`
+    (Syntax) oder in einer isolierten Kopie.
 
 ## Weboberflaeche (`public/index.html`)
 
