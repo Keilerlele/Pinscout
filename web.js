@@ -409,6 +409,7 @@ function memeFuersFrontendFormen(row) {
     punkte: row.punkte,
     punkte_vorlaeufig: !!row.punkte_vorlaeufig,
     herzen: row.herzen,
+    keine_herzen: !!row.keine_herzen,
     thema: tags?.thema ?? null,
     sprache_im_bild: row.sprache_im_bild,
     sprache_pruefen: !!row.sprache_pruefen,

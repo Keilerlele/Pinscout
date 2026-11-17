@@ -90,45 +90,61 @@ function punkteBerechnen(herzen, spracheBegriff, bewertungConfig) {
 // ist ein Build-Hash, der sich bei jedem Pinterest-Deploy aendert - wird
 // deshalb nicht fest eingetragen, sondern laufend aus echten Anfragen der
 // Seite selbst mitgelesen (siehe browser.js: laufzeitInfo.appVersion).
-async function herzenAbfragen(page, pinId, log, conn, einstellungen) {
+async function herzenAbfrageVersuch(page, pinId, log, conn, einstellungen) {
   const bereit = await appVersionSicherstellen(page, pinId, log, conn, einstellungen);
   if (!bereit) return null;
 
   const data = JSON.stringify({ options: { id: pinId, field_set_key: 'auth_web_main_pin' }, context: {} });
   const url = `/resource/PinResource/get/?source_url=${encodeURIComponent('/pin/' + pinId + '/')}&data=${encodeURIComponent(data)}`;
-  try {
-    const ergebnis = await page.evaluate(async ({ u, pinUrl, appVersion }) => {
-      const antwort = await fetch(u, {
-        credentials: 'same-origin',
-        headers: {
-          'x-requested-with': 'XMLHttpRequest',
-          accept: 'application/json, text/javascript, */*, q=0.01',
-          'x-pinterest-source-url': pinUrl,
-          'x-pinterest-appstate': 'active',
-          'x-pinterest-pws-handler': 'www/pin/[id].js',
-          'x-app-version': appVersion,
-        },
-      });
-      if (!antwort.ok) return { fehler: `HTTP ${antwort.status}` };
-      const json = await antwort.json().catch(() => null);
-      if (!json) return { fehler: 'Antwort war kein gueltiges JSON' };
-      return { reactionCounts: json?.resource_response?.data?.reaction_counts ?? null };
-    }, { u: url, pinUrl: `/pin/${pinId}/`, appVersion: laufzeitInfo.appVersion });
-    if (ergebnis.fehler) {
-      // Notbremse: "HTTP 429" aus dieser Fetch-Antwort ist genauso ernst wie
-      // ein 429 bei einem echten page.goto() - NICHT stillschweigend als
-      // zu_wenig_herzen werten, sondern die Sperre ausloesen.
-      if (ergebnis.fehler.includes('429')) {
-        throw new PinterestGesperrtError(`HTTP 429 bei der Herzen-Einzelabfrage fuer Pin ${pinId} - Pinterest drosselt/sperrt gerade.`);
+  const ergebnis = await page.evaluate(async ({ u, pinUrl, appVersion }) => {
+    const antwort = await fetch(u, {
+      credentials: 'same-origin',
+      headers: {
+        'x-requested-with': 'XMLHttpRequest',
+        accept: 'application/json, text/javascript, */*, q=0.01',
+        'x-pinterest-source-url': pinUrl,
+        'x-pinterest-appstate': 'active',
+        'x-pinterest-pws-handler': 'www/pin/[id].js',
+        'x-app-version': appVersion,
+      },
+    });
+    if (!antwort.ok) return { fehler: `HTTP ${antwort.status}` };
+    const json = await antwort.json().catch(() => null);
+    if (!json) return { fehler: 'Antwort war kein gueltiges JSON' };
+    return { reactionCounts: json?.resource_response?.data?.reaction_counts ?? null };
+  }, { u: url, pinUrl: `/pin/${pinId}/`, appVersion: laufzeitInfo.appVersion });
+  if (ergebnis.fehler) {
+    // Notbremse: "HTTP 429" aus dieser Fetch-Antwort ist genauso ernst wie
+    // ein 429 bei einem echten page.goto() - NICHT stillschweigend als
+    // zu_wenig_herzen werten, sondern die Sperre ausloesen.
+    if (ergebnis.fehler.includes('429')) {
+      throw new PinterestGesperrtError(`HTTP 429 bei der Herzen-Einzelabfrage fuer Pin ${pinId} - Pinterest drosselt/sperrt gerade.`);
+    }
+    throw new Error(ergebnis.fehler);
+  }
+  return ergebnis.reactionCounts;
+}
+
+// Auftrag 2026-11-17 (Schritt 4): EIN Wiederholungsversuch, aber NUR bei
+// einem Timeout (gleiche Flakiness wie beim Suchseiten-goto, siehe CLAUDE.md
+// 16./17.11. - appVersionSicherstellen() nutzt denselben geheZuUndPruefen()).
+// Ein "echter" Fehler (z.B. Antwort ohne reaction_counts, API-Format-
+// Aenderung) ist NICHT transient - ein Retry wuerde dort nichts bringen,
+// deshalb sofort als "keine Herzen ermittelbar" werten (siehe Aufrufer).
+async function herzenAbfragen(page, pinId, log, conn, einstellungen) {
+  for (let versuch = 1; versuch <= 2; versuch++) {
+    try {
+      return await herzenAbfrageVersuch(page, pinId, log, conn, einstellungen);
+    } catch (e) {
+      if (e instanceof PinterestGesperrtError || e instanceof TageslimitErreichtError) throw e;
+      const istTimeout = /timeout/i.test(e.message);
+      if (istTimeout && versuch === 1) {
+        log(`[herzen] Pin ${pinId}: Timeout bei der Einzelabfrage - ein Wiederholungsversuch.`);
+        continue;
       }
-      log(`[herzen] Pin ${pinId}: ${ergebnis.fehler} - werte als zu_wenig_herzen`);
+      log(`[herzen] Pin ${pinId}: ${e.message} - keine Herzzahl ermittelbar.`);
       return null;
     }
-    return ergebnis.reactionCounts;
-  } catch (e) {
-    if (e instanceof PinterestGesperrtError || e instanceof TageslimitErreichtError) throw e;
-    log(`[herzen] Pin ${pinId}: Abfrage fehlgeschlagen (${e.message}) - werte als zu_wenig_herzen`);
-    return null;
   }
 }
 
@@ -138,15 +154,23 @@ async function herzenAbfragen(page, pinId, log, conn, einstellungen) {
 // keine Netzwerk-Abfrage, keine Wartezeit. Nur fuer Pins OHNE Herz-Zahl
 // greift die gedrosselte Einzelabfrage (max. 1 alle 3s + Zufallsschwankung).
 // Reine Herzen-Beschaffung - KEINE Bewertung mehr hier (siehe Schritt A
-// weiter unten). Gibt alle Pins zurueck, die eine Herz-Zahl bekommen haben
-// (egal wie hoch) - Pins ohne ermittelbare Herz-Zahl werden hier schon
-// status=zu_wenig_herzen gesetzt, weil sie fuer den Vorfilter sowieso nie in
-// Frage kaemen.
+// weiter unten).
+//
+// Auftrag 2026-11-17 (Schritt 4): bleibt die Herzzahl AUCH nach der
+// Einzelabfrage (inkl. Wiederholungsversuch bei Timeout, siehe
+// herzenAbfragen) unbekannt, wird der Pin NICHT mehr ausgeschlossen -
+// stattdessen mit herzen=null + keineHerzen=true in die Rueckgabe
+// aufgenommen (db.keineHerzenSetzen statt statusSetzen/zu_wenig_herzen).
+// Die Aufrufer (vorfilterAnwenden/endbewertungDurchfuehren) ueberspringen
+// fuer solche Pins ihre jeweilige Herzen-Schwelle vollstaendig - der Pin
+// laeuft normal durch Bilderkennung/Text-Filter/alle anderen Filter, wird
+// in der Durchsicht aber deutlich als "keine Herzen" markiert (siehe
+// web.js/public/index.html).
 async function herzenSicherstellen(page, conn, kandidaten, einstellungen, log, pruefeAbbruchFn) {
   const mitHerzen = [];
   let herzenDirektAusQuelle = 0;
-  let herzenPerEinzelabfrage = 0;
-  let ohneHerzen = 0;
+  let herzenNachgeholt = 0;
+  let weiterhinKeineHerzen = 0;
 
   for (const pin of kandidaten) {
     pruefeAbbruchFn?.(); // Punkt 3: diese Schleife kann pro Pin mehrere Sekunden dauern (Einzelabfrage-Drosselung)
@@ -161,14 +185,15 @@ async function herzenSicherstellen(page, conn, kandidaten, einstellungen, log, p
       );
       await warte(wartezeit);
       herzen = reactionCounts && typeof reactionCounts['1'] === 'number' ? reactionCounts['1'] : null;
-      herzenPerEinzelabfrage++;
+      if (herzen != null) herzenNachgeholt++;
     } else {
       herzenDirektAusQuelle++;
     }
 
     if (herzen == null) {
-      db.statusSetzen(conn, pin.pin_id, 'zu_wenig_herzen');
-      ohneHerzen++;
+      db.keineHerzenSetzen(conn, pin.pin_id);
+      weiterhinKeineHerzen++;
+      mitHerzen.push({ ...pin, herzen: null, keineHerzen: true });
       continue;
     }
     db.herzenUndPunkteSetzen(conn, pin.pin_id, herzen, null); // punkte bleibt NULL bis Schritt B
@@ -176,8 +201,8 @@ async function herzenSicherstellen(page, conn, kandidaten, einstellungen, log, p
   }
 
   log(
-    `[herzen] ${kandidaten.length} geprueft (${herzenDirektAusQuelle}x direkt aus der Quelle, ${herzenPerEinzelabfrage}x per Einzelabfrage nachgeladen), ` +
-    `${mitHerzen.length} mit Herz-Zahl, ${ohneHerzen} ohne ermittelbare Herz-Zahl -> zu_wenig_herzen`
+    `[herzen] ${kandidaten.length} geprueft (${herzenDirektAusQuelle}x direkt aus der Quelle, ${herzenNachgeholt}x per Einzelabfrage nachgeholt, ` +
+    `${weiterhinKeineHerzen}x weiterhin keine Herzen ermittelbar - werden trotzdem durchgelassen und markiert).`
   );
   return mitHerzen;
 }
@@ -202,7 +227,27 @@ async function herzenSicherstellen(page, conn, kandidaten, einstellungen, log, p
 // aehnlichePinsAnteil bestimmt zusaetzlich, welche vorgemerkten Pins das
 // Einsammeln "Aehnlicher Pins" ausloesen (oberste X% des Laufs, ersetzt die
 // alte Schwelle "ab 7 Punkten" - die gibt es hier ja nicht mehr).
-function vorfilterAnwenden(conn, laufId, mitHerzen, einstellungen, log) {
+function vorfilterAnwenden(conn, laufId, mitHerzenRoh, einstellungen, log) {
+  // Auftrag 2026-11-17 (Schritt 4): Pins ohne ermittelbare Herzzahl
+  // (keineHerzen, siehe herzenSicherstellen) ueberspringen die komplette
+  // Herzen-basierte Einsortierung hier - sie koennen weder sinnvoll in die
+  // Herzen-Rangfolge einsortiert werden (sort() wuerde an null scheitern)
+  // noch gegen eine Schwelle geprueft werden, die sie per Definition nicht
+  // erfuellen koennen. Werden separat, IMMER als 'wird_geladen' behandelt,
+  // OHNE rang_im_lauf/laufgroesse (keine sinnvolle Rangfolge moeglich) und
+  // OHNE "aehnliche Pins"-Trigger (kein verlaesslicher Rang zum Beurteilen
+  // von "oberste X%"). Die normale Rangfolge/Schwelle fuer alle ANDEREN
+  // Pins bleibt dadurch komplett unveraendert (laufgroesse bezieht sich
+  // weiterhin nur auf Pins MIT Herzzahl, wie schon immer).
+  const mitHerzen = mitHerzenRoh.filter((p) => !p.keineHerzen);
+  const ohneHerzen = mitHerzenRoh.filter((p) => p.keineHerzen);
+  const vorgemerktOhneHerzen = [];
+  for (const pin of ohneHerzen) {
+    db.vorfilterErgebnisSetzen(conn, pin.pin_id, { rang: null, laufgroesse: null, status: 'wird_geladen' });
+    vorgemerktOhneHerzen.push({ ...pin, rang_im_lauf: null, laufgroesse: null, aehnlicheAusloesen: false });
+  }
+  if (ohneHerzen.length) log(`[vorfilter] Lauf ${laufId}: ${ohneHerzen.length} Pin(s) ohne ermittelbare Herzzahl - werden trotzdem heruntergeladen (keine Herzen-Einsortierung/-Schwelle moeglich, kein "aehnliche Pins"-Trigger).`);
+
   const laufgroesse = mitHerzen.length;
   if (laufgroesse < einstellungen.vorfilterMindestPins) {
     log(
@@ -254,7 +299,7 @@ function vorfilterAnwenden(conn, laufId, mitHerzen, einstellungen, log) {
       : `[vorfilter] Lauf ${laufId}: ${laufgroesse} mit Herzzahl, Vorfilter deaktiviert (herzenVorfilterAktiv=false) -> alle ${vorgemerkt.length}x wird_geladen (Rang/Laufgroesse nur zur Info gespeichert)`
     ) + ` - davon ${unterAbsoluterUntergrenze}x unter der festen Mindest-Herzen-Grenze (${einstellungen.mindestHerzenDeutsch}, Punkt 3) sofort raus.`
   );
-  return vorgemerkt;
+  return [...vorgemerkt, ...vorgemerktOhneHerzen];
 }
 
 module.exports = { punkteBerechnen, herzenAbfragen, herzenSicherstellen, vorfilterAnwenden };

@@ -168,6 +168,14 @@ function migrationenAnwenden(db) {
     // zugeordneten Pins dafuer schon einmal verwendet wurden, damit der
     // taegliche Lauf nicht denselben zugeordneten Pin jeden Tag erneut nimmt.
     ['aehnliche_ausgeloest', 'INTEGER DEFAULT 0'],
+    // Auftrag 2026-11-17 (Schritt 4): Pinterest liefert fuer manche Pins
+    // trotz Einzelabfrage (wie bei "aehnliche Pins") keine Herzzahl (z.B.
+    // ausgeblendet). Solche Pins werden NICHT mehr hart ausgeschlossen,
+    // sondern durchgelassen und hier markiert - BEIDE Herzpruefungen
+    // (pipeline.js: vorfilterAnwenden / endbewertung.js:
+    // endbewertungDurchfuehren) ueberspringen ihre Schwelle, wenn dieses
+    // Flag gesetzt ist. herzen bleibt NULL (ehrlich "unbekannt", nicht 0).
+    ['keine_herzen', 'INTEGER DEFAULT 0'],
   ];
   for (const [name, typ] of neueSpalten) {
     if (!vorhandeneSpalten.includes(name)) {
@@ -357,6 +365,13 @@ function statusSetzen(db, pinId, status, zusatzFelder = {}) {
 
 function herzenUndPunkteSetzen(db, pinId, herzen, punkte) {
   db.prepare('UPDATE pins SET herzen = ?, punkte = ? WHERE pin_id = ?').run(herzen, punkte, pinId);
+}
+
+// Auftrag 2026-11-17 (Schritt 4): markiert einen Pin als "Herzzahl auch
+// nach Einzelabfrage (inkl. Wiederholungsversuch) nicht ermittelbar" -
+// herzen bleibt bewusst NULL (siehe Migration oben), nicht 0.
+function keineHerzenSetzen(db, pinId) {
+  db.prepare('UPDATE pins SET keine_herzen = 1 WHERE pin_id = ?').run(pinId);
 }
 
 function phashSetzen(db, pinId, phash) {
@@ -1151,6 +1166,7 @@ module.exports = {
   aehnlicheAusgeloestSetzen,
   statusSetzen,
   herzenUndPunkteSetzen,
+  keineHerzenSetzen,
   phashSetzen,
   allePhashes,
   doppeltGesehenErhoehen,

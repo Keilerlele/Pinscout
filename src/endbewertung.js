@@ -94,7 +94,11 @@ function endbewertungDurchfuehren(conn, einstellungen, rangPunkteConfig, log) {
       const tags = JSON.parse(pin.tags_json);
       hatGenugWortanzahl = echteWortanzahl(tags.original_text || '') >= (einstellungen.mindestWoerterText ?? 2);
     } catch (e) { /* kaputtes tags_json - Ausnahme greift sicherheitshalber nicht, normale (strengere) Grenze */ }
-    if (pin.herzen < mindestHerzenFuerSprache(pin.sprache_im_bild, hatGenugWortanzahl, einstellungen)) {
+    // Auftrag 2026-11-17 (Schritt 4): keine_herzen-Pins haben herzen=null -
+    // "null < Schwelle" waere in JS sonst IMMER wahr (null wird zu 0), der
+    // Pin wuerde faelschlich abgelehnt. Ueberspringt die Herzen-Schwelle
+    // hier komplett, GENAUSO wie schon in pipeline.js: vorfilterAnwenden.
+    if (!pin.keine_herzen && pin.herzen < mindestHerzenFuerSprache(pin.sprache_im_bild, hatGenugWortanzahl, einstellungen)) {
       db.statusSetzen(conn, pin.pin_id, 'zu_wenig_herzen');
       herzenAbgelehnt++;
       continue;

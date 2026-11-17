@@ -492,7 +492,7 @@ function memeKachelHtml(m, index) {
       <img src="${m.bild_url}" loading="lazy">
       <div class="badges">
         <span class="badge punkte">${m.punkte ?? '?'} Pkt</span>
-        <span class="badge herzen">♥ ${m.herzen ?? '?'}</span>
+        <span class="badge herzen" title="${m.keine_herzen ? 'Pinterest liefert fuer diesen Pin keine Herzzahl (z.B. ausgeblendet) - manuell beurteilen' : ''}">♥ ${m.keine_herzen ? 'keine' : (m.herzen ?? '?')}</span>
         ${hinweise}
       </div>
       <div class="kachel-info">
@@ -1056,7 +1056,7 @@ function lightboxRendern() {
   document.getElementById('lb_sprache_text').textContent = m.sprache_im_bild || '?';
   document.getElementById('lb_details').innerHTML = `
     <dt>Punkte</dt><dd>${m.punkte ?? '?'}${m.punkte_vorlaeufig ? ' (vorläufig)' : ''}</dd>
-    <dt>Herzen</dt><dd>♥ ${m.herzen ?? '?'}</dd>
+    <dt>Herzen</dt><dd>♥ ${m.keine_herzen ? 'keine Herzzahl ermittelbar (z.B. ausgeblendet)' : (m.herzen ?? '?')}</dd>
     <dt>Thema</dt><dd>${m.thema || '–'}</dd>
     <dt>Sprache</dt><dd>${m.sprache_im_bild || '–'}</dd>
     <dt>Humor-Typ</dt><dd>${m.humor_typ || '–'}</dd>
