@@ -37,14 +37,23 @@ const { log, fehler, durchlaufZusammenfassung } = require('./src/logger');
 
 const EINSTELLUNGEN_PFAD = path.join(__dirname, 'config', 'einstellungen.json');
 const BEGRIFFE_PFAD = path.join(__dirname, 'config', 'begriffe.json');
-const einstellungen = require('./config/einstellungen.json');
+// Schritt 5 (2026-11-17, PLAN_MORGEN.md): war vorher "const" - jetzt "let",
+// damit die Zuweisung weiter unten (direkt nach jedem liveEinstellungen()-
+// Aufruf in haupt()s Schleife) den GESAMTEN Modul-weiten Bezeichner
+// aktualisiert. Alle ueber 20 Stellen im Code, die bisher die beim Start
+// einmalig gecachte Konstante lasen (z.B. vorfilterAnwenden/
+// pinHerunterladenUndFinalisieren/aehnlichePinsEinsammelnUndVerarbeiten -
+// keine davon bekommt "live" als eigenen Parameter), sehen dadurch ab jetzt
+// automatisch den jeweils aktuellen Stand, OHNE dass irgendeine
+// Funktionssignatur/jeder Aufrufer einzeln angepasst werden musste.
+let einstellungen = require('./config/einstellungen.json');
 
-// Punkt 2: automatikBetrieb / quelleStartseiteAktiv / quelleAehnlichePinsAktiv
-// muessen OHNE Neustart wirken - die einmalig gecachte require()-Konstante
-// oben reicht dafuer nicht (Node cached das Modul). Fuer genau diese drei
-// Schalter deshalb bei jeder Entscheidung frisch von der Platte lesen. Alle
-// anderen Einstellungen bleiben bewusst beim alten "Neustart noetig"-Modell
-// (siehe _hinweis in der Datei selbst).
+// Punkt 2 (urspruenglich nur fuer automatikBetrieb/quelleStartseiteAktiv/
+// quelleAehnlichePinsAktiv gedacht) - liest IMMER schon die KOMPLETTE Datei
+// frisch von der Platte (nicht nur diese drei Felder). Seit Schritt 5 wird
+// das Ergebnis zusaetzlich in die Modul-Variable "einstellungen" oben
+// zurueckgeschrieben (siehe haupt()), wirkt dadurch jetzt fuer ALLE
+// Einstellungen, nicht nur die drei urspruenglich gemeinten.
 function liveEinstellungen() {
   try { return JSON.parse(fs.readFileSync(EINSTELLUNGEN_PFAD, 'utf8')); }
   catch (e) { return einstellungen; }
@@ -703,6 +712,12 @@ async function haupt() {
     }
 
     const live = liveEinstellungen();
+    // Schritt 5: schreibt den frischen Stand in die Modul-Variable zurueck -
+    // ab hier (bis zum naechsten Durchlauf dieser Schleife, spaetestens nach
+    // mindestSchleifenpauseMs) sehen ALLE Code-Stellen, die "einstellungen"
+    // lesen, diesen aktuellen Stand, nicht nur die paar, die "live" selbst
+    // als Parameter bekommen.
+    einstellungen = live;
     const wartenderEintrag = dbMod.warteschlangeNaechsterWartenderEintrag(conn);
     const manuellAngefordert = dbMod.istManuellerStartAngefordert(conn);
     // Notbremse 2d: "max. 1 (grosser) Tageslauf pro Tag (+ manuelle Starts

@@ -23,8 +23,19 @@ const { spracheAusTextErmitteln } = require('./src/sprache');
 const { endbewertungDurchfuehren, ablageDurchfuehren } = require('./src/endbewertung');
 const { log, fehler } = require('./src/logger');
 
-const einstellungen = require('./config/einstellungen.json');
+const EINSTELLUNGEN_PFAD = path.join(__dirname, 'config', 'einstellungen.json');
+// Schritt 5 (2026-11-17, PLAN_MORGEN.md): war vorher "const" - wird jetzt zu
+// Beginn jedes Zyklus (siehe einZyklus()) frisch von der Platte neu gelesen,
+// damit eine Aenderung ueber die Oberflaeche (Herz-Schwellen, Vorfilter,
+// Text-Filter-Schwelle usw.) ohne "pm2 restart pinscout-vision" wirkt - wie
+// schon bisher bei automatikBetrieb/quelleAehnlichePinsAktiv in index.js.
+let einstellungen = require('./config/einstellungen.json');
 const rangPunkteConfig = require('./config/rang_punkte.json');
+
+function liveEinstellungenLesen() {
+  try { return JSON.parse(fs.readFileSync(EINSTELLUNGEN_PFAD, 'utf8')); }
+  catch (e) { return einstellungen; }
+}
 
 // Minimale eigene .env-Unterstuetzung (kein zusaetzliches npm-Paket noetig,
 // die Datei ist nur ein paar KEY=VALUE-Zeilen). Bereits gesetzte echte
@@ -143,6 +154,7 @@ function pinsMitEchterDateiFiltern(conn, batch, log) {
 }
 
 async function einZyklus(conn, apiKey) {
+  einstellungen = liveEinstellungenLesen(); // Schritt 5: frisch vor jedem Zyklus
   const roherBatch = dbMod.pinsFuerVision(conn, einstellungen.visionBatchGroesse);
   const batch = pinsMitEchterDateiFiltern(conn, roherBatch, log);
   if (batch.length) {
