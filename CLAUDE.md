@@ -428,6 +428,21 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     ohne Retry, 429 wirft sofort ohne Retry), `herzenSicherstellen`/
     `vorfilterAnwenden`/`endbewertungDurchfuehren` gegen Kopien von
     `pins.db` mit synthetischen Pins. Commit `82b0b62`.
+19. **Einstellungen werden vor jedem Lauf/Zyklus neu eingelesen, nicht mehr
+    nur beim Prozessstart (2026-11-17, Schritt 5).** `einstellungen` in
+    `index.js`/`vision.js` war `const` - jetzt `let`. `index.js` schreibt
+    den ohnehin schon vorhandenen `liveEinstellungen()`-Stand (vorher nur
+    fuer `automatikBetrieb`/`quelleAehnlichePinsAktiv` benutzt) bei jedem
+    Schleifendurchlauf in `haupt()` in die Modul-Variable zurueck;
+    `vision.js` liest vor jedem Zyklus neu (`liveEinstellungenLesen()`).
+    Ueber 20 Stellen tief im Code (z.B. `pipeline.js: vorfilterAnwenden`,
+    `index.js: pinHerunterladenUndFinalisieren`, `vision.js:
+    einBildVerarbeiten`) lesen den blossen Bezeichner `einstellungen`
+    statt ihn als eigenen Parameter zu bekommen - die Neuzuweisung wirkt
+    dadurch automatisch ueberall, keine Funktionssignatur musste
+    angepasst werden. Eine Aenderung ueber die Oberflaeche (Herz-Schwellen,
+    Vorfilter, Text-Filter-Schwelle usw.) wirkt damit jetzt ohne
+    `pm2 restart`. Commit `30127e7`.
 
 ## Weboberflaeche (`public/index.html`)
 
