@@ -399,6 +399,35 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     selbst, nur ausserhalb des kontrollierten Neustart-Zeitpunkts passiert -
     Lehre: so ein Skript NIE per `require()` pruefen, nur per `node -c`
     (Syntax) oder in einer isolierten Kopie.
+18. **Pins ohne Herzen: durchlassen + markieren statt ausschliessen
+    (2026-11-17).** Ein neu gefundener Pin ohne ermittelbare Herzzahl (auch
+    nach der Einzelabfrage, `src/pipeline.js: herzenAbfragen`) wird NICHT
+    mehr auf `status='zu_wenig_herzen'` gesetzt und ausgeschlossen -
+    stattdessen `keine_herzen=1` (neue Spalte), `herzen` bleibt `NULL`
+    (ehrlich "unbekannt", nicht 0). EIN Wiederholungsversuch NUR bei einem
+    Timeout der Einzelabfrage (gleiche Flakiness wie beim Suchseiten-goto,
+    siehe "Feste Regeln" #16) - ein echter Fehler (z.B. Antwort ohne
+    `reaction_counts`, "ausgeblendet") wird NICHT wiederholt. Beide
+    Herzpruefungen ueberspringen ihre Schwelle fuer solche Pins komplett:
+    `pipeline.js: vorfilterAnwenden()` behandelt sie getrennt von der
+    normalen Herzen-Rangfolge (immer `wird_geladen`, kein `rang_im_lauf`,
+    KEIN "aehnliche Pins"-Trigger - kein verlaesslicher Rang moeglich) -
+    die Rangfolge/Schwelle fuer alle anderen Pins bleibt dadurch komplett
+    unveraendert. `endbewertung.js: endbewertungDurchfuehren()` ueberspringt
+    die sprachbasierte Mindest-Herzen-Grenze dafuer (sonst waere
+    `null < Schwelle` in JS faelschlich immer wahr gewesen).
+    `stufeFuerHerzen()` faellt fuer `herzen=null` schon vorher sinnvoll auf
+    die unterste Stufe zurueck, keine Aenderung dort noetig. Pin laeuft
+    normal durch Bilderkennung/Text-Filter/alle anderen Filter, Durchsicht
+    zeigt deutlich "keine Herzen" statt `♥ ?` (Raster-Badge + Lightbox,
+    `web.js: keine_herzen`-Feld). Bei 429/Blockade weiterhin sofortiger
+    Stopp, kein Retry dafuer. Gilt nur fuer neue Funde (reine
+    Collector-Pipeline-Aenderung), nicht rueckwirkend. Getestet ohne
+    Pinterest-Anfragen: `herzenAbfragen` mit gemocktem `page`-Objekt (4
+    Faelle: Timeout+Erfolg im 2. Versuch, Timeout zweimal, echter Fehler
+    ohne Retry, 429 wirft sofort ohne Retry), `herzenSicherstellen`/
+    `vorfilterAnwenden`/`endbewertungDurchfuehren` gegen Kopien von
+    `pins.db` mit synthetischen Pins. Commit `82b0b62`.
 
 ## Weboberflaeche (`public/index.html`)
 
