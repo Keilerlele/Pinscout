@@ -18,7 +18,7 @@
 const fs = require('fs');
 const path = require('path');
 const dbMod = require('./src/db');
-const { bildKlassifizieren, sollVerworfenWerden, spracheAkzeptiert } = require('./src/klassifizierung');
+const { bildKlassifizieren, sollVerworfenWerden, spracheAkzeptiert, hatGenugText } = require('./src/klassifizierung');
 const { spracheAusTextErmitteln } = require('./src/sprache');
 const { endbewertungDurchfuehren, ablageDurchfuehren } = require('./src/endbewertung');
 const { log, fehler } = require('./src/logger');
@@ -78,18 +78,31 @@ async function einBildVerarbeiten(conn, pin, apiKey, log) {
     // db.visionErgebnisSpeichern).
     const spracheErgebnis = spracheAusTextErmitteln(tags.original_text, einstellungen.sprachMinWoerter);
     tags.sprache_im_bild = spracheErgebnis.sprache;
-    // Schritt 1.3: nur noch ZWEI harte Aussortier-Stufen (erste zutreffende
-    // gewinnt): kein_meme (Teil 2 Grundregeln: kein Meme/zu unsicher/NSFW)
-    // -> falsche_sprache (Teil 2 Sprachfilter). Video-Standbild/echte
-    // Personen/nicht uebersetzbar sind keine eigenen Status mehr, sondern
-    // weiche Markierungen (siehe klassifizierung.js: weicheMarkierungen) -
-    // die Pins laufen als 'vorgemerkt' normal weiter, bekommen aber in der
+    // Schritt 1.3: drei harte Aussortier-Stufen (erste zutreffende gewinnt):
+    // kein_meme (Teil 2 Grundregeln: kein Meme/zu unsicher/NSFW) -> ohne_text
+    // (Auftrag 2026-11-17, Schritt 2: zu wenig "echter" Text, siehe
+    // klassifizierung.js: hatGenugText - NICHT geloescht, versteckter Bereich
+    // "Ohne Text" unter Erweitert, per Knopf zurueckholbar) -> falsche_sprache
+    // (Teil 2 Sprachfilter). Video-Standbild/echte Personen/nicht
+    // uebersetzbar sind keine eigenen Status mehr, sondern weiche
+    // Markierungen (siehe klassifizierung.js: weicheMarkierungen) - die Pins
+    // laufen als 'vorgemerkt' normal weiter, bekommen aber in der
     // Endbewertung einen Stufen-Abzug statt ausgeschlossen zu werden.
     // "unklar" wird NICHT hart ausgeschlossen (siehe spracheAkzeptiert) -
     // der Pin laeuft weiter, bekommt aber vorerst keine automatische Stufe
     // (siehe endbewertung.js) und die sprache_pruefen-Markierung.
+    //
+    // hatGenugText() behandelt tags.original_text === null/undefined (die
+    // KI hat das Feld technisch gar nicht geliefert, ANDERS als ein echtes
+    // leeres "") als Fehlschlagen der Texterkennung - laesst in dem Fall
+    // durch (true), statt faelschlich auf 'ohne_text' zu setzen. Hier
+    // zusaetzlich klar geloggt, wie vom Auftrag verlangt.
+    if (tags.original_text == null) {
+      log(`[vision] Pin ${pin.pin_id}: Texterkennung hat original_text nicht geliefert - Text-Filter wird fuer diesen Pin uebersprungen (nicht aussortiert).`);
+    }
     let status;
     if (sollVerworfenWerden(tags, einstellungen)) status = 'kein_meme';
+    else if (!hatGenugText(tags.original_text, einstellungen)) status = 'ohne_text';
     else if (!spracheAkzeptiert(tags.sprache_im_bild, einstellungen)) status = 'falsche_sprache';
     else status = 'vorgemerkt';
     dbMod.visionErgebnisSpeichern(conn, pin.pin_id, tags, status);
@@ -134,18 +147,19 @@ async function einZyklus(conn, apiKey) {
   const batch = pinsMitEchterDateiFiltern(conn, roherBatch, log);
   if (batch.length) {
     const wartezeitProBild = 3600000 / einstellungen.visionBilderProStunde;
-    let ok = 0, kein_meme = 0, fehlgeschlagen = 0;
+    let ok = 0, kein_meme = 0, ohne_text = 0, fehlgeschlagen = 0;
     for (const pin of batch) {
       const ergebnis = await einBildVerarbeiten(conn, pin, apiKey, log);
       if (!ergebnis.ok) fehlgeschlagen++;
       else if (ergebnis.status === 'kein_meme') kein_meme++;
+      else if (ergebnis.status === 'ohne_text') ohne_text++;
       else ok++;
       // Fix 1: nur drosseln, wenn wirklich ein Anthropic-API-Aufruf
       // passiert ist - ein Pre-API-Fehler (Datei verschwunden) verbraucht
       // keine Wartezeit, damit er die Schlange nicht blockiert.
       if (ergebnis.apiAufrufGemacht) await warte(wartezeitProBild);
     }
-    log(`[vision] Zyklus: ${batch.length} Bilder verarbeitet (${ok}x behalten, ${kein_meme}x kein_meme, ${fehlgeschlagen}x fehlgeschlagen).`);
+    log(`[vision] Zyklus: ${batch.length} Bilder verarbeitet (${ok}x behalten, ${kein_meme}x kein_meme, ${ohne_text}x ohne Text aussortiert, ${fehlgeschlagen}x fehlgeschlagen).`);
   }
 
   const endbewertungErgebnis = endbewertungDurchfuehren(conn, einstellungen, rangPunkteConfig, log);

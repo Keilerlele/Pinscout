@@ -431,6 +431,18 @@ function memeFuersFrontendFormen(row) {
   };
 }
 
+// Auftrag 2026-11-17 (Schritt 2, Text-Filter): versteckter Bereich "Ohne
+// Text" unter Erweitert - gleiches Formungs-Schema wie das normale Raster,
+// Bild ueber /bild/:id weiterhin erreichbar (dateipfad ist schon gesetzt).
+app.get('/api/ohne-text', (req, res) => {
+  res.json({ memes: dbMod.pinsOhneText(conn).map(memeFuersFrontendFormen) });
+});
+
+app.post('/api/meme/:id/ohne-text-zurueckholen', (req, res) => {
+  dbMod.pinOhneTextZurueckholen(conn, req.params.id);
+  res.json({ ok: true });
+});
+
 // Gemeinsam fuer /api/memes und /api/memes/anzahl (Durchgeh-Modus, TEIL 5) -
 // beide muessen exakt denselben Filter aus denselben Query-Parametern bauen.
 function filterAusQuery(q) {

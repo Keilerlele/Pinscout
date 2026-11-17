@@ -788,6 +788,21 @@ function pinOhneBildSetzen(db, pinId) {
   db.prepare(`UPDATE pins SET status = 'ohne_bild', entschieden_am = ? WHERE pin_id = ?`).run(new Date().toISOString(), pinId);
 }
 
+// Auftrag 2026-11-17 (Schritt 2, Text-Filter): versteckter Bereich "Ohne
+// Text" unter Erweitert - neueste zuerst, wie die anderen Verlaufslisten.
+function pinsOhneText(db, limit = 100) {
+  return db.prepare(`SELECT * FROM pins WHERE status = 'ohne_text' ORDER BY entschieden_am DESC LIMIT ?`).all(limit);
+}
+
+// Zurueckholen in die normale Durchsicht: status='vorgemerkt' +
+// punkte_vorlaeufig=1, GENAU wie ein frisch klassifizierter Pin - wird vom
+// naechsten normalen vision.js-Zyklus (endbewertungDurchfuehren/
+// ablageDurchfuehren) ganz regulaer aufgegriffen, keine Spezialbehandlung
+// noetig. tags_json/dateipfad bleiben unangetastet (schon vorhanden).
+function pinOhneTextZurueckholen(db, pinId) {
+  db.prepare(`UPDATE pins SET status = 'vorgemerkt', punkte_vorlaeufig = 1 WHERE pin_id = ? AND status = 'ohne_text'`).run(pinId);
+}
+
 // Erfolgreiche Klassifizierung: alle gespiegelten Spalten + volles JSON in
 // tags_json. status wird von Teil 2 (Aussortieren) vorgegeben - entweder
 // 'kein_meme' oder unveraendert 'vorgemerkt' (Endbewertung/Ablage folgen erst
@@ -1144,6 +1159,8 @@ module.exports = {
   hoechsteOrdnerNummer,
   pinsFuerVision,
   pinOhneBildSetzen,
+  pinsOhneText,
+  pinOhneTextZurueckholen,
   visionErgebnisSpeichern,
   visionVersuchFehlgeschlagen,
   pinsZurEndbewertung,

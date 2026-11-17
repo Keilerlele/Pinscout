@@ -19,6 +19,7 @@ const db = require('./db');
 // index.html zeigt echte_personen/witz_uebersetzbar/videobild stattdessen
 // direkt als Hinweis-Badges an, ohne Umweg ueber diese Funktion).
 const { pinInAusgabeVerschieben } = require('./ablage');
+const { echteWortanzahl } = require('./klassifizierung');
 
 // Stufe 5-10: aus rang_punkte.json, absteigend nach minHerzen sortiert -
 // erste Zeile, deren Schwelle erreicht wird, gewinnt. Stufe 1-4: gleichmaessig
@@ -49,7 +50,18 @@ function stufeFuerHerzen(herzen, sprache, rangPunkteConfig) {
 // Grenze - Nutzer-Vorgabe, da ohne gesicherte Sprache das strengere Kriterium
 // gilt. Alles andere (inkl. 'de'/'keine'/unerwartete Werte) auf die deutsche
 // Grenze, gleiche Rueckfall-Konvention wie stufeFuerHerzen().
-function mindestHerzenFuerSprache(sprache, einstellungen) {
+//
+// Ausnahme (Auftrag 2026-11-17, Schritt 2): 'unklar' heisst "franc konnte
+// die Sprache nicht sicher bestimmen" - das kann an echtem Sprach-
+// Ratemangel liegen (kurzer/gemischter Text), nicht an fehlendem Text. Hat
+// der Fund den Text-Filter (hatGenugWortanzahl, siehe klassifizierung.js:
+// echteWortanzahl, bereits VOR diesem Aufruf per status='ohne_text'
+// ausgefiltert fuer echte Textarmut) trotzdem mit genug echten Woertern
+// bestanden, gilt die niedrigere deutsche Grenze statt der strengeren
+// englischen - 'unklar' ist dann ein reines Sprach-Rateproblem, kein
+// Text-Mangel. Echtes 'en' bleibt UNVERAENDERT bei der englischen Grenze.
+function mindestHerzenFuerSprache(sprache, hatGenugWortanzahl, einstellungen) {
+  if (sprache === 'unklar' && hatGenugWortanzahl) return einstellungen.mindestHerzenDeutsch;
   return (sprache === 'en' || sprache === 'unklar') ? einstellungen.mindestHerzenEnglisch : einstellungen.mindestHerzenDeutsch;
 }
 
@@ -71,7 +83,18 @@ function endbewertungDurchfuehren(conn, einstellungen, rangPunkteConfig, log) {
     // Re-Check). Erst JETZT (nach der Bilderkennung) ist die Bildsprache
     // bekannt, der grobe sprachfreie Vorfilter in pipeline.js nutzt deshalb
     // nur die niedrigere der beiden Grenzen.
-    if (pin.herzen < mindestHerzenFuerSprache(pin.sprache_im_bild, einstellungen)) {
+    //
+    // Schritt 2 (2026-11-17): fuer die 'unklar'-Ausnahme oben wird die echte
+    // Wortanzahl aus tags_json gebraucht - Pins, die hier ankommen, haben
+    // den Text-Filter in vision.js schon bestanden (sonst waeren sie bereits
+    // status='ohne_text'), diese Pruefung ist also nur noch fuer die
+    // Schwellenwahl selbst da, nicht mehr fuer Aussortieren.
+    let hatGenugWortanzahl = true;
+    try {
+      const tags = JSON.parse(pin.tags_json);
+      hatGenugWortanzahl = echteWortanzahl(tags.original_text || '') >= (einstellungen.mindestWoerterText ?? 2);
+    } catch (e) { /* kaputtes tags_json - Ausnahme greift sicherheitshalber nicht, normale (strengere) Grenze */ }
+    if (pin.herzen < mindestHerzenFuerSprache(pin.sprache_im_bild, hatGenugWortanzahl, einstellungen)) {
       db.statusSetzen(conn, pin.pin_id, 'zu_wenig_herzen');
       herzenAbgelehnt++;
       continue;
@@ -99,7 +122,7 @@ function endbewertungDurchfuehren(conn, einstellungen, rangPunkteConfig, log) {
   }
 
   if (bewertet) log(`[endbewertung] ${bewertet} Pin(s) direkt nach Herzen+Sprache bewertet (Stufe 1-10, inkl. Abzug fuer weiche Markierungen).`);
-  if (herzenAbgelehnt) log(`[endbewertung] ${herzenAbgelehnt} Pin(s) unter der sprachbasierten Mindest-Herzen-Grenze (de ${einstellungen.mindestHerzenDeutsch} / en+unklar ${einstellungen.mindestHerzenEnglisch}) auf zu_wenig_herzen zurueckgestuft.`);
+  if (herzenAbgelehnt) log(`[endbewertung] ${herzenAbgelehnt} Pin(s) unter der sprachbasierten Mindest-Herzen-Grenze (de/unklar-mit-genug-Text ${einstellungen.mindestHerzenDeutsch} / en+unklar-ohne-genug-Text ${einstellungen.mindestHerzenEnglisch}) auf zu_wenig_herzen zurueckgestuft.`);
   return { bewertet, herzenAbgelehnt };
 }
 

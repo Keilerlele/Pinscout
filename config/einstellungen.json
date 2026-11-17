@@ -52,6 +52,8 @@
   "videobildErkennungAktiv": true,
   "_hinweisSprache": "Schritt B1: die Sprache wird nicht mehr von der KI geschaetzt, sondern deterministisch (src/sprache.js, Bibliothek franc) aus dem woertlichen Bildtext (tags.original_text) bestimmt. sprachMinWoerter: unter dieser Wortzahl gilt die Sprache als 'unklar' (keine automatische Stufe, Markierung 'Sprache pruefen', siehe endbewertung.js) statt geraten zu werden.",
   "sprachMinWoerter": 3,
+  "_hinweisTextFilter": "Auftrag 2026-11-17 (Schritt 2): ein Fund braucht mindestens mindestWoerterText 'echte' Woerter in original_text (Wasserzeichen/Benutzernamen/Links/einzelne Buchstaben zaehlen NICHT, siehe klassifizierung.js: echteWortanzahl). Darunter: status='ohne_text' (versteckter Bereich 'Ohne Text' unter Erweitert, nicht geloescht, per Knopf zurueckholbar). Zusatzregel in endbewertung.js: hat ein 'unklar'-Fund TROTZDEM genug Text, gilt die deutsche (niedrigere) statt der englischen Herzen-Grenze - reines Sprach-Rate-Problem (z.B. gemischter/kurzer Text), kein Text-Mangel.",
+  "mindestWoerterText": 2,
   "_hinweisWeb": "Schritt 3 (web.js): Weboberflaeche. webBenutzername/webPasswort sichern den GESAMTEN Server per HTTP Basic Auth.",
   "webPort": 8090,
   "webBenutzername": "kilian",

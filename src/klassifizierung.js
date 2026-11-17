@@ -127,6 +127,38 @@ function weicheMarkierungen(tags) {
   return markierungen;
 }
 
+// Auftrag 2026-11-17 (Schritt 2, Text-Filter): zaehlt "echte" Woerter in
+// original_text - Wasserzeichen/Plattform-Namen, @Benutzernamen, Links und
+// einzelne Buchstaben/Ziffern zaehlen NICHT mit. Gleiche Heuristik wie in
+// der vorangegangenen Diagnose (2026-11-16) verwendet, jetzt als echte,
+// wiederverwendbare Funktion statt Einweg-Analyseskript.
+const TEXTFILTER_PLATTFORM_WOERTER = new Set(['tiktok', 'instagram', 'facebook', 'pinterest', 'snapchat', 'youtube', 'twitter', 'reddit', 'shutterstock', 'gettyimages', 'imgur', 'ig', 'fb']);
+function istEchtesWort(tokenRoh) {
+  const token = tokenRoh.replace(/^[^\p{L}\p{N}@]+|[^\p{L}\p{N}]+$/gu, '');
+  if (!token) return false;
+  if (tokenRoh.startsWith('@')) return false; // Benutzername
+  if (/^(https?:\/\/|www\.)/i.test(tokenRoh)) return false; // Link
+  if (/^[a-z0-9-]+\.(com|net|org|de|co|io|tv|ly|me|to|gg|app)(\/|$)/i.test(tokenRoh)) return false; // Link ohne Protokoll
+  if (TEXTFILTER_PLATTFORM_WOERTER.has(token.toLowerCase())) return false; // Wasserzeichen
+  if (token.length <= 1) return false; // einzelner Buchstabe/Ziffer
+  if (/^\d+$/.test(token)) return false; // reine Zahl (z.B. Jahreszahl im Wasserzeichen)
+  return true;
+}
+function echteWortanzahl(text) {
+  if (!text) return 0;
+  return text.trim().split(/\s+/).filter(Boolean).filter(istEchtesWort).length;
+}
+
+// true = genug Text (laesst den Pin durch den Text-Filter). originalText
+// === null/undefined (NICHT der normale Fall eines leeren Strings "" -
+// das bedeutet "KI hat explizit keinen Text gesehen") gilt als technisches
+// Fehlschlagen der Texterkennung - wird NICHT aussortiert, siehe Aufrufer
+// (vision.js), der das zusaetzlich loggt.
+function hatGenugText(originalText, einstellungen) {
+  if (originalText == null) return true;
+  return echteWortanzahl(originalText) >= (einstellungen.mindestWoerterText ?? 2);
+}
+
 // Teil 2 (Sprachfilter): nur de/en werden angenommen - der Kanal ist
 // deutschsprachig, alles andere (z.B. spanisch, jetzt deterministisch per
 // src/sprache.js erkannt als "andere") rutscht sonst unerkannt durch.
@@ -155,4 +187,5 @@ function istVideobild(tags, einstellungen) {
 
 module.exports = {
   bildKlassifizieren, sollVerworfenWerden, spracheAkzeptiert, weicheMarkierungen, istVideobild, VISION_MODELL,
+  echteWortanzahl, hatGenugText,
 };

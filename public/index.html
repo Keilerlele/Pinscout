@@ -228,6 +228,10 @@
       </div>
       <div class="st-erw-inhalt" id="st_erw_inhalt" style="display:none">
         <div class="st-block st-block-voll">
+          <h3>Ohne Text <span class="st-dim">(wegen zu wenig echtem Text aussortiert, nicht gelöscht)</span></h3>
+          <div id="st_ohne_text" class="st-dim">Lade...</div>
+        </div>
+        <div class="st-block st-block-voll">
           <h3>Abgeschlossene Läufe <span class="st-dim">(letzte 20, Verlauf der Warteschlange/Liste)</span></h3>
           <div id="st_laeufe" class="st-dim">Lade...</div>
         </div>
@@ -1203,7 +1207,7 @@ function steuerungKlappenInit() {
     const jetztOffen = erwInhalt.style.display === 'none';
     erwInhalt.style.display = jetztOffen ? 'grid' : 'none';
     document.getElementById('st_erw_pfeil').textContent = jetztOffen ? '▾' : '▸';
-    if (jetztOffen) { warteschlangeLaden(); begriffeLaden(); laeufeLaden(); }
+    if (jetztOffen) { warteschlangeLaden(); begriffeLaden(); laeufeLaden(); ohneTextLaden(); }
   });
 }
 
@@ -1286,6 +1290,29 @@ async function laeufeLaden() {
         <td>${statusText[l.status] || l.status}</td>
       </tr>`).join('')}
   </table></div>`;
+}
+
+// Auftrag 2026-11-17 (Schritt 2, Text-Filter): versteckter Bereich "Ohne
+// Text" - gleiches Lade-Muster wie laeufeLaden() oben, einfache Liste statt
+// eines vollen Rasters (hier geht es nur ums gelegentliche Zurückholen,
+// nicht um den taeglichen Durchsicht-Workflow).
+async function ohneTextLaden() {
+  const r = await fetch('/api/ohne-text');
+  const d = await r.json();
+  const host = document.getElementById('st_ohne_text');
+  if (!d.memes.length) { host.innerHTML = '<span class="st-dim">(aktuell keine)</span>'; return; }
+  host.innerHTML = d.memes.map((m) => `
+    <div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line)">
+      <img src="${m.bild_url}" style="width:48px;height:48px;object-fit:cover;border-radius:4px;flex-shrink:0">
+      <span class="st-dim" style="flex:1">♥ ${m.herzen ?? '?'} · ${m.suchbegriff || m.quelle || '–'}</span>
+      <button class="st-btn-klein" onclick="ohneTextZurueckholen('${m.pin_id}')">↩ Zurück in die Durchsicht</button>
+    </div>`).join('');
+}
+
+async function ohneTextZurueckholen(pinId) {
+  await apiPost(`/api/meme/${encodeURIComponent(pinId)}/ohne-text-zurueckholen`, {});
+  toastZeigen('Zurück in die Durchsicht geholt - erscheint nach der nächsten Bewertungsrunde.', () => {});
+  ohneTextLaden();
 }
 
 // 5c
