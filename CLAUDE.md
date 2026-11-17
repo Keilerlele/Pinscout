@@ -493,7 +493,7 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     Schritten: sofortige Rueckkehr bei 0 offenen Pins, Erkennung eines
     waehrend des Wartens fertig werdenden Pins, Timeout-Verhalten) - echter
     Live-Test ist der naechste Tageslauf. `pm2 restart pinscout
-    pinscout-web` (kein Lauf aktiv) fehlerfrei. Commit folgt.
+    pinscout-web` (kein Lauf aktiv) fehlerfrei. Commit `3167b86`.
 
 ## Weboberflaeche (`public/index.html`)
 
