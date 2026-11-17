@@ -157,6 +157,41 @@ async function warteUnterbrechbar(conn, gesamtMs, startZeitpunkt, maxMinuten) {
   }
 }
 
+// Auftrag 2026-11-17 (Tagesziel = angenommene Pins, nicht heruntergeladene):
+// pinscout-vision laeuft als EIGENER, unabhaengiger Prozess (kein geteilter
+// Speicher, siehe CLAUDE.md) - der Sammler kann also nicht direkt wissen,
+// wann die Bilderkennung mit den Pins EINES Laufs fertig ist, sondern muss
+// das ueber die gemeinsame DB abwarten. Pollt alle 15s, bis kein Pin dieses
+// Laufs mehr auf status='vorgemerkt' steht (siehe db.js:
+// pinsInBearbeitungFuerLauf - das ist das einzige "noch nicht fertig"-
+// Zwischenstadium), hoechstens maxWartenMs (Auftrag: 10 Minuten), danach
+// wird trotzdem weitergemacht (Nutzer-Vorgabe) und die bis dahin erreichte
+// angenommen-Zahl gilt als Zwischenstand. Bricht wie warteUnterbrechbar bei
+// Nutzer-Abbruch/Zeitlimit sofort ab.
+//
+// Sauberer Alternativweg waere ein eigener Benachrichtigungsmechanismus
+// (z.B. eine kleine "Bilderkennung fertig fuer lauf_id X"-Markierung, die
+// vision.js selbst setzt) statt reinem Zeit-Polling - das haette den
+// Vorteil, nicht auf das naechste visionLeerlaufWartezeitMs/visionBatchGroesse-
+// Fenster warten zu muessen. Bewusst NICHT gebaut: Polling ist deutlich
+// einfacher (kein neuer Zustand, keine Race Conditions zwischen zwei
+// Prozessen beim Setzen/Loeschen der Markierung) und bei max. 10 Minuten
+// Wartezeit + 15s-Schritten kein nennenswerter Mehraufwand.
+async function warteAufVisionAbschlussFuerLauf(conn, laufId, startZeitpunkt, maxMinuten, maxWartenMs = 600000) {
+  const schrittMs = 15000;
+  let verstrichenMs = 0;
+  while (dbMod.pinsInBearbeitungFuerLauf(conn, laufId) > 0 && verstrichenMs < maxWartenMs) {
+    pruefeAbbruch(conn);
+    pruefeZeitlimit(startZeitpunkt, maxMinuten);
+    await warte(schrittMs);
+    verstrichenMs += schrittMs;
+  }
+  const nochOffen = dbMod.pinsInBearbeitungFuerLauf(conn, laufId);
+  if (nochOffen > 0) {
+    log(`[start] Lauf ${laufId}: nach ${Math.round(maxWartenMs / 60000)} Minuten Warten sind noch ${nochOffen} Pin(s) nicht von der Bilderkennung fertig bearbeitet - zaehle trotzdem jetzt weiter (Nutzer-Vorgabe).`);
+  }
+}
+
 // Schritt 1.2: ist die taeglich konfigurierte Startuhrzeit (HH:MM,
 // lokale Serverzeit) bereits erreicht? ">=" statt "===", damit ein kurz
 // verpasster Moment (Prozess war z.B. gerade in einem anderen Lauf
@@ -348,6 +383,7 @@ async function aehnlichePinsEinsammelnUndVerarbeiten({ conn, page, originPin }) 
       doppeltVerworfen: ergebnis.doppeltAnzahl,
     });
     dbMod.laufAbschliessen(conn, laufId, 'fertig');
+    return { laufId }; // Auftrag 2026-11-17: fuer das Warten auf Bilderkennung + angenommen-Zaehlung beim Aufrufer
   } catch (e) {
     if (e instanceof LaufAbgebrochenError || e instanceof TageslimitErreichtError || e instanceof PinterestGesperrtError) {
       dbMod.laufAbschliessen(conn, laufId, 'abgebrochen');
@@ -356,6 +392,7 @@ async function aehnlichePinsEinsammelnUndVerarbeiten({ conn, page, originPin }) 
     log(`[aehnliche] Einsammeln fuer Pin ${originPin.pin_id} fehlgeschlagen (${e.message}) - Hauptdurchlauf laeuft normal weiter.`);
     dbMod.laufAbschliessen(conn, laufId, 'fehler');
     fehlerWaechterPruefen(conn, liveEinstellungen()); // Punkt 5 - dieser Fehler wird sonst NIE weitergeworfen
+    return { laufId }; // auch bei einem (nicht weitergeworfenen) Fehler - evtl. haben trotzdem schon einige Pins einen Status bekommen
   }
 }
 
@@ -426,7 +463,7 @@ async function einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlan
         gefunden_anzahl: gefunden,
       });
     }
-    return ergebnis; // Schritt 1.2: der taegliche Startseiten-Lauf braucht heruntergeladenAnzahl fuer sein Tagesziel
+    return { ...ergebnis, laufId }; // Auftrag 2026-11-17: laufId zusaetzlich, damit der Aufrufer auf die Bilderkennung warten + angenommen-Anzahl zaehlen kann
   } catch (e) {
     if (e instanceof LaufAbgebrochenError || e instanceof TageslimitErreichtError) {
       // Punkt 3 (Nutzer-Abbruch) ODER Schritt 1.2 (Zeitlimit) ODER Notbremse
@@ -471,8 +508,11 @@ async function einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlan
 // der taegliche (oder manuell angestossene) Such-Lauf. Ablauf (Nutzer-
 // Vorgabe): 1) ERST die komplette Warteschlange, in der Reihenfolge des
 // Nutzers, OHNE Scroll-Kappung (der Nutzer hat den Begriff bewusst
-// einzeln angefordert). 2) Reicht das noch nicht fuer sammlerZielMemesProTag,
-// Suchbegriffe aus der Liste - am laengsten nicht gesuchte zuerst, JEWEILS
+// einzeln angefordert). 2) Reicht das noch nicht fuer zielAngenommenProTag
+// (Auftrag 2026-11-17: zaehlt angenommene Pins in der Durchsicht, nicht
+// mehr heruntergeladene - sammlerZielMemesProTag bleibt in den
+// Einstellungen stehen, wird aber fuer diese Entscheidung nicht mehr
+// gelesen), Suchbegriffe aus der Liste - am laengsten nicht gesuchte zuerst, JEWEILS
 // mit maxScrollsProSuchbegriff gekappt, damit nicht ein einziger Begriff
 // das ganze Zeitbudget verbraucht, bevor der naechste ueberhaupt drankommt.
 // 3) Nach jedem Durchlauf ein kleiner, gekappter Anteil "Aehnliche Pins"
@@ -496,6 +536,13 @@ async function einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlan
 async function taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange }) {
   const startZeitpunkt = Date.now();
   let gesamtHeruntergeladen = 0;
+  // Auftrag 2026-11-17: das eigentliche Tagesziel (live.zielAngenommenProTag)
+  // zaehlt NICHT mehr heruntergeladene Pins (gesamtHeruntergeladen bleibt nur
+  // fuer die bestehende "leerer Durchlauf"-Notbremse/Info-Logs erhalten),
+  // sondern wie viele nach ALLEN Filtern wirklich in der Durchsicht
+  // ankommen (status='angenommen') - siehe warteAufVisionAbschlussFuerLauf()
+  // + die Zaehlung direkt nach jedem Durchlauf unten.
+  let gesamtAngenommen = 0;
   let leerHintereinander = 0;
   let suchDurchlaeufe = 0;
   let aehnlicheDurchlaeufe = 0;
@@ -513,14 +560,26 @@ async function taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange }
   // vergleichbare Groessenordnung an Seitenaufrufen pro Durchlauf) - fuer
   // "hoechstens ~20% der Seitenaufrufe" reicht das, exakte Zaehlung waere
   // deutlich komplexer fuer denselben praktischen Nutzen.
+  // Auftrag 2026-11-17: nach einem Durchlauf auf die (unabhaengig
+  // laufende) Bilderkennung warten, dann die seitdem fuer DIESEN lauf_id
+  // tatsaechlich angenommenen Pins zu gesamtAngenommen addieren. Gemeinsam
+  // genutzt von Suchbegriff-Durchlaeufen UND aehnlichen Pins, damit beide
+  // Quellen gleich zum Tagesziel beitragen.
+  async function aufBilderkennungWartenUndZaehlen(laufId) {
+    if (!laufId) return;
+    await warteAufVisionAbschlussFuerLauf(conn, laufId, startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
+    gesamtAngenommen += dbMod.angenommenAnzahlFuerLauf(conn, laufId);
+  }
+
   async function evtlAehnlichePinsEinschieben() {
     while (aehnlicheDurchlaeufe < (suchDurchlaeufe + aehnlicheDurchlaeufe) * aehnlicheMaxAnteil) {
       pruefeZeitlimit(startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
       const ziel = dbMod.naechsterZugeordneterFuerAehnliche(conn);
       if (!ziel) return; // keine neu zugeordneten Pins (mehr) uebrig
-      await aehnlichePinsEinsammelnUndVerarbeiten({ conn, page, originPin: { pin_id: ziel.pin_id, suchbegriff: ziel.suchbegriff } });
+      const aehnlicheErgebnis = await aehnlichePinsEinsammelnUndVerarbeiten({ conn, page, originPin: { pin_id: ziel.pin_id, suchbegriff: ziel.suchbegriff } });
       dbMod.aehnlicheAusgeloestSetzen(conn, ziel.pin_id);
       aehnlicheDurchlaeufe++;
+      await aufBilderkennungWartenUndZaehlen(aehnlicheErgebnis?.laufId);
     }
   }
 
@@ -536,7 +595,8 @@ async function taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange }
     if (ergebnis.heruntergeladenAnzahl === 0) {
       leerHintereinander++;
       if (leerHintereinander >= abbruchSchwelle) {
-        log(`[start] ${leerHintereinander} leere Durchlaeufe in Folge - Tageslauf wird beendet (moegliche Ursachen: Feed gerade leer, Drosselung, Login-Problem). Insgesamt ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute.`);
+        log(`[start] ${leerHintereinander} leere Durchlaeufe in Folge - Tageslauf wird beendet (moegliche Ursachen: Feed gerade leer, Drosselung, Login-Problem). Insgesamt ${gesamtAngenommen}/${live.zielAngenommenProTag ?? 100} in der Durchsicht angekommen (${gesamtHeruntergeladen} heruntergeladen).`);
+        dbMod.letztenLaufGrundSetzen(conn, 'feed_leer_oder_blockade_verdacht');
         return false;
       }
       const wartenMin = backoffStufen[Math.min(leerHintereinander - 1, backoffStufen.length - 1)];
@@ -544,8 +604,12 @@ async function taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange }
       await warteUnterbrechbar(conn, wartenMin * 60000, startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
     } else {
       leerHintereinander = 0;
-      log(`[start] ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute heruntergeladen.`);
     }
+    // Erst hier (statt sofort nach dem Durchlauf) warten/zaehlen - der
+    // Backoff oben betrifft nur den "0 NEUE Pins gefunden"-Sonderfall, der
+    // ohnehin keine Bilderkennung ausloest.
+    await aufBilderkennungWartenUndZaehlen(ergebnis.laufId);
+    log(`[start] ${gesamtAngenommen}/${live.zielAngenommenProTag ?? 100} in der Durchsicht angekommen (${gesamtHeruntergeladen} heruntergeladen).`);
     await evtlAehnlichePinsEinschieben();
     return true;
   }
@@ -619,13 +683,17 @@ async function taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange }
     }
 
     // 2. Suchbegriff-Liste, am laengsten nicht gesucht zuerst, gekappte Scrolls.
-    if (!nurWarteschlange && gesamtHeruntergeladen < live.sammlerZielMemesProTag) {
+    // Auftrag 2026-11-17: Tagesziel zaehlt jetzt gesamtAngenommen (in der
+    // Durchsicht angekommen), nicht mehr gesamtHeruntergeladen - siehe
+    // aufBilderkennungWartenUndZaehlen() oben.
+    if (!nurWarteschlange && gesamtAngenommen < (live.zielAngenommenProTag ?? 100)) {
       const reihenfolge = naechsteBegriffeNachAlter(conn, liveBegriffeConfig());
       if (!reihenfolge.length) {
         log('[start] Warteschlange UND Suchbegriff-Liste sind leer - nichts mehr zu tun.');
+        dbMod.letztenLaufGrundSetzen(conn, 'liste_leer');
       }
       for (const eintrag of reihenfolge) {
-        if (gesamtHeruntergeladen >= live.sammlerZielMemesProTag) break;
+        if (gesamtAngenommen >= (live.zielAngenommenProTag ?? 100)) break;
         pruefeZeitlimit(startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
         const weiter = await einenListenEintragMitRetryAbarbeiten(eintrag);
         if (!weiter) return;
@@ -633,12 +701,23 @@ async function taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange }
     }
   } catch (e) {
     if (e instanceof LaufAbgebrochenError || e instanceof TageslimitErreichtError) {
-      log(`[start] Lauf beendet (${e.message}) - insgesamt ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute.`);
+      log(`[start] Lauf beendet (${e.message}) - insgesamt ${gesamtAngenommen}/${live.zielAngenommenProTag ?? 100} in der Durchsicht angekommen (${gesamtHeruntergeladen} heruntergeladen).`);
+      // TageslimitErreichtError (hartes Seitenaufruf-Tageslimit, siehe
+      // browser.js) extends NICHT LaufAbgebrochenError - zuerst pruefen.
+      // ZeitlimitErreichtError (3-Stunden-Laufzeitlimit) extends
+      // LaufAbgebrochenError - ebenfalls vor dem generischen Fall pruefen.
+      // Alles andere (generisches LaufAbgebrochenError) = echter
+      // Nutzer-Klick auf "Abbrechen".
+      if (e instanceof TageslimitErreichtError) dbMod.letztenLaufGrundSetzen(conn, 'seitenaufruf_grenze');
+      else if (e instanceof ZeitlimitErreichtError) dbMod.letztenLaufGrundSetzen(conn, '3_stunden_limit');
+      else dbMod.letztenLaufGrundSetzen(conn, 'nutzer_abbruch');
       return;
     }
+    if (e instanceof PinterestGesperrtError) dbMod.letztenLaufGrundSetzen(conn, 'blockade');
     throw e; // echter Fehler ODER PinterestGesperrtError - vom Aufrufer (haupt()) behandelt
   }
-  log(`[start] Tagesziel erreicht: ${gesamtHeruntergeladen}/${live.sammlerZielMemesProTag} Memes heute heruntergeladen.`);
+  log(`[start] Tagesziel erreicht: ${gesamtAngenommen}/${live.zielAngenommenProTag ?? 100} in der Durchsicht angekommen (${gesamtHeruntergeladen} heruntergeladen).`);
+  dbMod.letztenLaufGrundSetzen(conn, 'ziel_erreicht');
 }
 
 async function haupt() {

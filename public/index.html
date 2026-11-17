@@ -188,7 +188,13 @@
       <h3>Betriebsmodus</h3>
       <label class="st-toggle"><input type="checkbox" id="st_automatik"> Automatikbetrieb (aus = nur Warteschlange)</label>
       <div class="st-dim" style="margin-bottom:8px">Aus: Sammler bearbeitet ausschließlich die Warteschlange und geht sonst in den Leerlauf.</div>
-      <div class="st-dim" style="margin-bottom:8px">Täglich ab <b id="st_startzeit_anzeige">-</b> Uhr (Ziel: <b id="st_tagesziel_anzeige">-</b> Memes, siehe Einstellungen): zuerst die Warteschlange, danach Suchbegriffe aus der Liste.</div>
+      <div class="st-dim" style="margin-bottom:8px">Täglich ab <b id="st_startzeit_anzeige">-</b> Uhr: zuerst die Warteschlange, danach Suchbegriffe aus der Liste.</div>
+      <div style="margin-bottom:8px">
+        <label>Tagesziel (Pins in der Durchsicht): <input type="number" id="st_ziel_angenommen" min="1" max="1000" style="width:70px"></label>
+      </div>
+      <div style="margin-bottom:8px">
+        <label>Max. Seitenaufrufe/Tag (alle Lauf-Arten zusammen): <input type="number" id="st_max_seitenaufrufe" min="1" max="5000" style="width:70px"></label>
+      </div>
       <div id="st_kein_suchstoff" class="st-dim" style="display:none;color:var(--coral);margin-bottom:8px">⚠ Warteschlange und Suchbegriff-Liste sind beide leer - der Sammler hat nichts zu tun. Erst einen Begriff eintragen.</div>
       <button id="st_jetzt_btn" class="st-btn-klein">▶ Jetzt suchen</button>
       <button id="st_abbrechen_btn" class="st-btn-klein st-btn-stop">⏹ Aktuellen Lauf abbrechen</button>
@@ -216,6 +222,10 @@
         <select id="bg_sprache"><option value="de">de</option><option value="en">en</option></select>
         <input type="text" id="bg_begriff" placeholder="Suchbegriff" style="flex:1;min-width:140px">
         <button id="bg_hinzufuegen">Hinzufügen</button>
+      </div>
+      <div class="st-dim" style="margin-bottom:8px">
+        <label style="cursor:pointer"><input type="checkbox" id="bg_sortquote"> Nach Quote sortieren (schwächste zuerst)</label>
+        · <span style="color:var(--coral)">rot</span> = schwach: ≥100 gesehen, aber unter 5% kommen in der Durchsicht an.
       </div>
       <div id="st_begriffe"></div>
     </div>
@@ -427,7 +437,6 @@ async function kopfLaden() {
     hinweis.textContent = `🌐 ${anzahl} Sprache prüfen`;
   }
   document.getElementById('st_startzeit_anzeige').textContent = d.sammlerStartUhrzeit ?? '-';
-  document.getElementById('st_tagesziel_anzeige').textContent = d.sammlerZielMemesProTag ?? '-';
   document.getElementById('st_kein_suchstoff').style.display = d.suchstoffVorhanden ? 'none' : 'block';
 
   // Notbremse (2c): deutlicher Hinweis bei aktiver Sperre - nicht nur in
@@ -1276,18 +1285,28 @@ async function laeufeLaden() {
     const sek = Math.max(0, Math.round((new Date(ende) - new Date(start)) / 1000));
     return sek < 60 ? `${sek}s` : `${Math.round(sek / 60)} Min`;
   };
+  // Auftrag 2026-11-17: Seitenaufrufe (seitenaufrufe_verbraucht, siehe
+  // db.js: laufAbschliessen) + Grund fuer das Lauf-Ende (beendet_grund,
+  // siehe index.js: letztenLaufGrundSetzen - betrifft meist nur die letzte
+  // Zeile eines Tageslaufs, alle anderen Zeilen bleiben hier leer).
+  const grundText = {
+    ziel_erreicht: 'Ziel erreicht', seitenaufruf_grenze: 'Seitenaufruf-Grenze', '3_stunden_limit': '3-Stunden-Limit',
+    liste_leer: 'Liste leer', blockade: 'Blockade', feed_leer_oder_blockade_verdacht: 'Feed leer/Verdacht', nutzer_abbruch: 'Nutzer-Abbruch',
+  };
   host.innerHTML = `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px">
     <tr style="color:var(--dim);text-align:left">
-      <th style="padding:3px 6px">Art</th><th>Start</th><th>Dauer</th><th>Gefunden</th><th>Angenommen</th><th>Status</th>
+      <th style="padding:3px 6px">Art</th><th>Start</th><th>Dauer</th><th>Seitenaufrufe</th><th>Gefunden</th><th>Angenommen</th><th>Status</th><th>Grund Lauf-Ende</th>
     </tr>
     ${d.laeufe.map((l) => `
       <tr style="border-top:1px solid var(--line)">
         <td style="padding:3px 6px">${laufArtText(l)}</td>
         <td>${l.gestartet_am ? new Date(l.gestartet_am).toLocaleString('de-DE') : '?'}</td>
         <td>${dauer(l.gestartet_am, l.beendet_am)}</td>
+        <td>${l.seitenaufrufe_verbraucht ?? '?'}</td>
         <td>${l.gefunden_anzahl}</td>
         <td>${l.angenommen_anzahl}</td>
         <td>${statusText[l.status] || l.status}</td>
+        <td>${l.beendet_grund ? (grundText[l.beendet_grund] || l.beendet_grund) : ''}</td>
       </tr>`).join('')}
   </table></div>`;
 }
@@ -1316,23 +1335,46 @@ async function ohneTextZurueckholen(pinId) {
 }
 
 // 5c
+// Auftrag 2026-11-17: Quote (angenommen/gefunden, nur informativ - gefunden/
+// angenommen selbst kommen unveraendert aus begriffeStatistiken()) +
+// "schwach"-Markierung, rein auf dem Frontend aus den schon vom Server
+// gelieferten Zahlen berechnet, kein neues Backend-Feld noetig.
+function begriffQuote(e) {
+  return e.gefunden > 0 ? (e.angenommen / e.gefunden) * 100 : null;
+}
+function begriffIstSchwach(e) {
+  const q = begriffQuote(e);
+  return e.gefunden >= 100 && q != null && q < 5;
+}
 async function begriffeLaden() {
   const r = await fetch('/api/begriffe');
   const d = await r.json();
   const host = document.getElementById('st_begriffe');
-  host.innerHTML = d.themen.map((t) => `
+  const sortNachQuote = document.getElementById('bg_sortquote').checked;
+  host.innerHTML = d.themen.map((t) => {
+    const eintraege = sortNachQuote
+      ? [...t.eintraege].sort((a, b) => (begriffQuote(a) ?? 101) - (begriffQuote(b) ?? 101))
+      : t.eintraege;
+    return `
     <div class="st-thema">
       <div class="st-thema-titel">${t.thema}</div>
-      ${t.eintraege.map((e) => `
+      ${eintraege.map((e) => {
+        const quote = begriffQuote(e);
+        const schwach = begriffIstSchwach(e);
+        const quoteText = quote != null ? `${quote.toFixed(1)}%` : '-';
+        return `
         <div class="st-begriff-zeile ${e.aktiv ? '' : 'st-dim'}">
-          <span><label style="cursor:pointer"><input type="checkbox" ${e.aktiv ? 'checked' : ''} onchange="begriffAktivSetzen('${t.thema.replace(/'/g, "\\'")}', '${e.sprache}', '${e.begriff.replace(/'/g, "\\'")}', this.checked)"> [${e.sprache}] ${e.begriff}</label> <span class="st-dim">zuletzt gesucht: ${e.zuletztGesuchtAm ? new Date(e.zuletztGesuchtAm).toLocaleDateString('de-DE') : 'noch nie'}${e.memesLetztesMal != null ? ` (${e.memesLetztesMal} Memes)` : ''} · insgesamt ${e.gefunden} gefunden, ${e.angenommen} angenommen</span>${e.letzterFehlschlagAm ? `<br><span style="color:var(--coral)" title="${(e.grund || '').replace(/"/g, '&quot;')}">⚠ fehlgeschlagen am ${new Date(e.letzterFehlschlagAm).toLocaleDateString('de-DE')}${e.grund ? `: ${e.grund.length > 80 ? e.grund.slice(0, 80) + '…' : e.grund}` : ''}${e.tageHintereinander >= 3 ? ` · ${e.tageHintereinander}× hintereinander gescheitert!` : ''}</span>` : ''}</span>
+          <span><label style="cursor:pointer"><input type="checkbox" ${e.aktiv ? 'checked' : ''} onchange="begriffAktivSetzen('${t.thema.replace(/'/g, "\\'")}', '${e.sprache}', '${e.begriff.replace(/'/g, "\\'")}', this.checked)"> [${e.sprache}] ${e.begriff}</label> <span class="st-dim">zuletzt gesucht: ${e.zuletztGesuchtAm ? new Date(e.zuletztGesuchtAm).toLocaleDateString('de-DE') : 'noch nie'}${e.memesLetztesMal != null ? ` (${e.memesLetztesMal} Memes)` : ''} · insgesamt ${e.gefunden} gesehen, ${e.angenommen} angekommen · Quote <span${schwach ? ' style="color:var(--coral);font-weight:bold"' : ''} title="${schwach ? 'Schwach: ≥100 gesehen, unter 5% angekommen' : ''}">${quoteText}${schwach ? ' ⚠ schwach' : ''}</span></span>${e.letzterFehlschlagAm ? `<br><span style="color:var(--coral)" title="${(e.grund || '').replace(/"/g, '&quot;')}">⚠ fehlgeschlagen am ${new Date(e.letzterFehlschlagAm).toLocaleDateString('de-DE')}${e.grund ? `: ${e.grund.length > 80 ? e.grund.slice(0, 80) + '…' : e.grund}` : ''}${e.tageHintereinander >= 3 ? ` · ${e.tageHintereinander}× hintereinander gescheitert!` : ''}</span>` : ''}</span>
           <span>
             <button class="st-btn-klein" onclick="begriffNochmal('${e.sprache}', '${e.begriff.replace(/'/g, "\\'")}')" title="Nochmal laufen lassen">↻</button>
             <button class="st-btn-klein" onclick="begriffEntfernen('${t.thema.replace(/'/g, "\\'")}', '${e.sprache}', '${e.begriff.replace(/'/g, "\\'")}')" title="Entfernen">✕</button>
           </span>
-        </div>`).join('')}
-    </div>`).join('') || '<span class="st-dim">(keine Begriffe gespeichert)</span>';
+        </div>`;
+      }).join('')}
+    </div>`;
+  }).join('') || '<span class="st-dim">(keine Begriffe gespeichert)</span>';
 }
+document.getElementById('bg_sortquote').addEventListener('change', begriffeLaden);
 
 async function begriffAktivSetzen(thema, sprache, begriff, aktiv) {
   try {
@@ -1401,9 +1443,23 @@ async function einstellungenLaden() {
   const r = await fetch('/api/einstellungen');
   const d = await r.json();
   document.getElementById('st_automatik').checked = d.automatikBetrieb;
+  document.getElementById('st_ziel_angenommen').value = d.zielAngenommenProTag;
+  document.getElementById('st_max_seitenaufrufe').value = d.sammlerMaxSeitenaufrufeProTag;
 }
 document.getElementById('st_automatik').addEventListener('change', (e) => {
   apiPost('/api/einstellungen', { automatikBetrieb: e.target.checked }).then(() => { toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}); kopfLaden(); });
+});
+// Auftrag 2026-11-17: Tagesziel/Seitenaufruf-Obergrenze editierbar, wirkt
+// dank Schritt 5 (2026-11-16, live Einstellungen lesen) ohne Neustart.
+document.getElementById('st_ziel_angenommen').addEventListener('change', (e) => {
+  const wert = parseInt(e.target.value, 10);
+  if (!Number.isFinite(wert) || wert <= 0) return;
+  apiPost('/api/einstellungen', { zielAngenommenProTag: wert }).then(() => toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}));
+});
+document.getElementById('st_max_seitenaufrufe').addEventListener('change', (e) => {
+  const wert = parseInt(e.target.value, 10);
+  if (!Number.isFinite(wert) || wert <= 0) return;
+  apiPost('/api/einstellungen', { sammlerMaxSeitenaufrufeProTag: wert }).then(() => { toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}); kopfLaden(); });
 });
 
 // Schritt 1.2: manueller Trigger - index.js holt das Flag in seiner

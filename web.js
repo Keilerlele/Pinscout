@@ -153,6 +153,7 @@ app.get('/api/kopf', (req, res) => {
     manuellerStartAngefordert: dbMod.istManuellerStartAngefordert(conn),
     sammlerStartUhrzeit: einstAktuell.sammlerStartUhrzeit,
     sammlerZielMemesProTag: einstAktuell.sammlerZielMemesProTag,
+    zielAngenommenProTag: einstAktuell.zielAngenommenProTag ?? 100,
     heutigerLaufSchonGestartet: dbMod.istHeutigerSammlerLaufSchonGestartet(conn),
     // Notbremse (2c/2d): Sperrstatus + heutiger Seitenaufruf-Stand, damit ein
     // aktiver Sperrverdacht/ein erreichtes Tageslimit in der Oberflaeche
@@ -336,6 +337,11 @@ app.get('/api/einstellungen', (req, res) => {
   res.json({
     automatikBetrieb: aktuell.automatikBetrieb !== false,
     quelleAehnlichePinsAktiv: aktuell.quelleAehnlichePinsAktiv !== false,
+    // Auftrag 2026-11-17: Tagesziel (angenommene Pins) + Seitenaufruf-
+    // Obergrenze jetzt in der Oberflaeche editierbar, nicht mehr nur per
+    // Hand in config/einstellungen.json.
+    zielAngenommenProTag: aktuell.zielAngenommenProTag ?? 100,
+    sammlerMaxSeitenaufrufeProTag: aktuell.sammlerMaxSeitenaufrufeProTag ?? 300,
   });
 });
 
@@ -343,6 +349,8 @@ app.post('/api/einstellungen', (req, res) => {
   const aktuell = einstellungenLesen();
   if (typeof req.body.automatikBetrieb === 'boolean') aktuell.automatikBetrieb = req.body.automatikBetrieb;
   if (typeof req.body.quelleAehnlichePinsAktiv === 'boolean') aktuell.quelleAehnlichePinsAktiv = req.body.quelleAehnlichePinsAktiv;
+  if (Number.isFinite(req.body.zielAngenommenProTag) && req.body.zielAngenommenProTag > 0) aktuell.zielAngenommenProTag = Math.round(req.body.zielAngenommenProTag);
+  if (Number.isFinite(req.body.sammlerMaxSeitenaufrufeProTag) && req.body.sammlerMaxSeitenaufrufeProTag > 0) aktuell.sammlerMaxSeitenaufrufeProTag = Math.round(req.body.sammlerMaxSeitenaufrufeProTag);
   jsonAtomarSchreiben(EINSTELLUNGEN_PFAD, aktuell);
   res.json({ ok: true });
 });

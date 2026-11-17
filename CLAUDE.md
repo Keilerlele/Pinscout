@@ -443,6 +443,57 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     angepasst werden. Eine Aenderung ueber die Oberflaeche (Herz-Schwellen,
     Vorfilter, Text-Filter-Schwelle usw.) wirkt damit jetzt ohne
     `pm2 restart`. Commit `30127e7`.
+20. **Tagesziel zaehlt seit 2026-11-17 angenommene Pins (in der Durchsicht
+    angekommen), nicht mehr heruntergeladene.** Vorher beendete
+    `taeglichenLaufDurchfuehren()` den Tageslauf bei
+    `gesamtHeruntergeladen >= sammlerZielMemesProTag` - bei einer
+    Durchsicht-Quote von oft nur ~5-10% (siehe Suchbegriff-Statistik) war
+    das Ziel von 60 heruntergeladenen Pins viel zu schnell erreicht,
+    obwohl kaum etwas wirklich in der Durchsicht ankam. Jetzt: neue
+    Einstellung `zielAngenommenProTag` (Standard 100), Abbruch erst bei
+    `gesamtAngenommen >= zielAngenommenProTag`. Da die Bilderkennung
+    (`pinscout-vision`) ein EIGENER, unabhaengiger Prozess ist (kein
+    geteilter Speicher), muss der Sammler nach jedem Durchlauf (Suche UND
+    "Aehnliche Pins") erst auf ihren Abschluss warten, bevor er die
+    `angenommen`-Zahl fuer genau diesen Lauf zaehlen kann -
+    `warteAufVisionAbschlussFuerLauf()` pollt dafuer alle 15s
+    `db.js: pinsInBearbeitungFuerLauf()` (Status `'vorgemerkt'` = einzige
+    "noch nicht fertig"-Zwischenstufe, deckt sowohl "noch nicht
+    klassifiziert" als auch "klassifiziert, aber noch nicht endbewertet/
+    abgelegt" ab), hoechstens 10 Minuten, dann wird trotzdem mit dem
+    Zwischenstand weitergemacht (Nutzer-Vorgabe). `sammlerZielMemesProTag`
+    bleibt in den Einstellungen stehen (nur noch Info-Logging "X
+    heruntergeladen"), wird fuer die Abbruch-Entscheidung nicht mehr
+    gelesen. `sammlerMaxSeitenaufrufeProTag` (bestehendes hartes
+    Tageslimit, `browser.js`, gilt schon immer fuer alle Lauf-Arten
+    zusammen) auf 100 gesenkt (vorher 300) - reiner Konfigwert, kein neuer
+    Code, da genau diese Eigenschaft ("alle Lauf-Arten, Warteschlange UND
+    Aehnliche Pins") schon vorher galt. Beide Werte (`zielAngenommenProTag`/
+    `sammlerMaxSeitenaufrufeProTag`) jetzt in der Oberflaeche editierbar
+    (`/api/einstellungen`, Block "Betriebsmodus") statt nur per Hand in
+    `config/einstellungen.json` - wirken dank Punkt 19 ohne Neustart.
+    Lauf-Verlauf zeigt zusaetzlich `seitenaufrufe_verbraucht` (Schnappschuss
+    beim Anlegen in `laufAnlegen()`, Differenz beim Abschliessen in
+    `laufAbschliessen()` - der globale Tageszaehler resettet um
+    Mitternacht, die Differenz muss deshalb VOR dem naechsten Tag berechnet
+    werden) und `beendet_grund` (`letztenLaufGrundSetzen()`, schreibt auf
+    den zuletzt angelegten Lauf - der Tageslauf selbst hat keine eigene
+    Zeile, daher nachtraeglich: `ziel_erreicht`/`seitenaufruf_grenze`/
+    `3_stunden_limit`/`liste_leer`/`blockade`/`feed_leer_oder_blockade_verdacht`/
+    `nutzer_abbruch`). Suchbegriff-Liste zeigt zusaetzlich die Quote
+    (angenommen/gefunden, rein im Frontend aus den schon vorhandenen
+    `begriffeStatistiken()`-Zahlen berechnet) und markiert einen Begriff rot
+    als "schwach" ab 100 gesehenen Pins mit unter 5% Quote - NICHT
+    automatisch geloescht (Nutzer entscheidet selbst ueber den
+    bestehenden ✕-Knopf), nur sortierbar per Checkbox. Getestet gegen eine
+    Kopie von `pins.db` (ZZZTEST-Laeufe/-Pins, db.js-Funktionen direkt:
+    `laufAnlegen`/`laufAbschliessen`/`letztenLaufGrundSetzen`/
+    `pinsInBearbeitungFuerLauf`/`angenommenAnzahlFuerLauf`) sowie eine
+    portierte Kopie der Wartelogik (kurze Testzeiten statt echten 15s-
+    Schritten: sofortige Rueckkehr bei 0 offenen Pins, Erkennung eines
+    waehrend des Wartens fertig werdenden Pins, Timeout-Verhalten) - echter
+    Live-Test ist der naechste Tageslauf. `pm2 restart pinscout
+    pinscout-web` (kein Lauf aktiv) fehlerfrei. Commit folgt.
 
 ## Weboberflaeche (`public/index.html`)
 

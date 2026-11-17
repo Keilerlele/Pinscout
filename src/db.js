@@ -182,6 +182,18 @@ function migrationenAnwenden(db) {
       db.exec(`ALTER TABLE pins ADD COLUMN ${name} ${typ}`);
     }
   }
+  // Auftrag 2026-11-17 (Tagesziel = angenommene Pins statt heruntergeladene,
+  // siehe index.js: taeglichenLaufDurchfuehren): neue Spalten fuer den
+  // Lauf-Verlauf - seitenaufrufe_start wird beim Anlegen des Laufs
+  // momentaufgenommen (laufAnlegen), seitenaufrufe_verbraucht + beendet_grund
+  // erst beim Abschliessen (laufAbschliessen) berechnet/gesetzt (der globale
+  // Tageszaehler resettet um Mitternacht - die Differenz muss deshalb VOR
+  // dem naechsten Tag berechnet und fest gespeichert werden, nicht erst bei
+  // der Anzeige).
+  const vorhandeneLaufSpalten = db.prepare('PRAGMA table_info(laeufe)').all().map((s) => s.name);
+  for (const [name, typ] of [['seitenaufrufe_start', 'INTEGER'], ['seitenaufrufe_verbraucht', 'INTEGER'], ['beendet_grund', 'TEXT']]) {
+    if (!vorhandeneLaufSpalten.includes(name)) db.exec(`ALTER TABLE laeufe ADD COLUMN ${name} ${typ}`);
+  }
   const vorhandeneWarteschlangeSpalten = db.prepare('PRAGMA table_info(warteschlange)').all().map((s) => s.name);
   if (!vorhandeneWarteschlangeSpalten.includes('warteschlange_reihenfolge')) {
     db.exec(`ALTER TABLE warteschlange ADD COLUMN warteschlange_reihenfolge INTEGER`);
@@ -477,14 +489,45 @@ function warteschlangeVerschieben(db, id, richtung) {
 // Eintraege). Gibt die eigene id zurueck (fuer laufAbschliessen).
 function laufAnlegen(db, { lauf_id, quelle, suchbegriff, sprache, thema, ursprung_beschreibung, ziel_anzahl, warteschlange_id }) {
   const info = db.prepare(`
-    INSERT INTO laeufe (lauf_id, quelle, suchbegriff, sprache, thema, ursprung_beschreibung, ziel_anzahl, status, gestartet_am, warteschlange_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'laeuft', ?, ?)
-  `).run(lauf_id, quelle, suchbegriff ?? null, sprache ?? null, thema ?? null, ursprung_beschreibung ?? null, ziel_anzahl ?? null, new Date().toISOString(), warteschlange_id ?? null);
+    INSERT INTO laeufe (lauf_id, quelle, suchbegriff, sprache, thema, ursprung_beschreibung, ziel_anzahl, status, gestartet_am, warteschlange_id, seitenaufrufe_start)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'laeuft', ?, ?, ?)
+  `).run(lauf_id, quelle, suchbegriff ?? null, sprache ?? null, thema ?? null, ursprung_beschreibung ?? null, ziel_anzahl ?? null, new Date().toISOString(), warteschlange_id ?? null, seitenaufrufeHeute(db));
   return info.lastInsertRowid;
 }
 
-function laufAbschliessen(db, laufId, status) {
-  db.prepare(`UPDATE laeufe SET status = ?, beendet_am = ? WHERE lauf_id = ?`).run(status, new Date().toISOString(), laufId);
+// grund (optional, Auftrag 2026-11-17): warum DIESER Durchlauf bzw. - bei
+// den Stopp-Faellen des gesamten Tageslaufs - der TAGESLAUF endete. Siehe
+// index.js: letztenLaufGrundSetzen() fuer die tageslauf-weiten Faelle
+// (ziel_erreicht/seitenaufruf_grenze/3_stunden_limit/liste_leer/blockade),
+// die auf den zuletzt angelegten Lauf nachtraeglich draufgeschrieben
+// werden, weil der Tageslauf selbst keine eigene Zeile hat.
+function laufAbschliessen(db, laufId, status, grund) {
+  const start = db.prepare(`SELECT seitenaufrufe_start FROM laeufe WHERE lauf_id = ?`).get(laufId)?.seitenaufrufe_start;
+  const verbraucht = start != null ? Math.max(0, seitenaufrufeHeute(db) - start) : null;
+  db.prepare(`UPDATE laeufe SET status = ?, beendet_am = ?, seitenaufrufe_verbraucht = ?, beendet_grund = COALESCE(?, beendet_grund) WHERE lauf_id = ?`)
+    .run(status, new Date().toISOString(), verbraucht, grund ?? null, laufId);
+}
+
+// Auftrag 2026-11-17: der Tageslauf selbst (taeglichenLaufDurchfuehren) hat
+// keine eigene laeufe-Zeile - der Grund, warum er insgesamt endete (Ziel
+// erreicht/Seitenaufruf-Grenze/3-Stunden-Limit/Liste leer/Blockade), wird
+// deshalb nachtraeglich auf den zuletzt angelegten Lauf geschrieben (der zu
+// dem Zeitpunkt entweder gerade abgeschlossen wurde oder noch "laeuft").
+function letztenLaufGrundSetzen(db, grund) {
+  db.prepare(`UPDATE laeufe SET beendet_grund = ? WHERE id = (SELECT id FROM laeufe ORDER BY id DESC LIMIT 1)`).run(grund);
+}
+
+// Status 'vorgemerkt' = das EINZIGE "noch nicht fertig"-Zwischenstadium
+// (wartet auf Bilderkennung ODER ist klassifiziert, aber noch nicht
+// endbewertet/abgelegt) - jeder andere Status (kein_meme/ohne_text/
+// falsche_sprache/zu_wenig_herzen/doppelt/ist_video/angenommen/...) ist
+// fuer diesen Pin endgueltig entschieden.
+function pinsInBearbeitungFuerLauf(db, laufId) {
+  return db.prepare(`SELECT COUNT(*) as n FROM pins WHERE lauf_id = ? AND status = 'vorgemerkt'`).get(laufId).n;
+}
+
+function angenommenAnzahlFuerLauf(db, laufId) {
+  return db.prepare(`SELECT COUNT(*) as n FROM pins WHERE lauf_id = ? AND status = 'angenommen'`).get(laufId).n;
 }
 
 // Fuer den Kopfbereich (Punkt 4a): der gerade laufende Eintrag samt live
@@ -1151,6 +1194,9 @@ module.exports = {
   warteschlangeVerschieben,
   laufAnlegen,
   laufAbschliessen,
+  letztenLaufGrundSetzen,
+  pinsInBearbeitungFuerLauf,
+  angenommenAnzahlFuerLauf,
   laufAktuell,
   laeufeAbgeschlossen,
   abbruchAnfordern,
