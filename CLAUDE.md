@@ -328,6 +328,40 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
       `herzenUnterGrenzeSql()`) - Anzahl erscheint in der "Heute"-Zeile
       (`db.js: kopfstatistiken() -> herzenZuWenig`). Bei der Einfuehrung
       waren das 430 Pins im echten Bestand.
+16. **Suchbegriff-Liste robust gegen Einzelfehler (2026-11-16/17, nach
+    einem echten Vorfall).** Am 14./15.11. beendete ein einzelner
+    `page.goto`-Timeout (gelegentliche Pinterest-Ladezeit-Flakiness,
+    ~20-30% in einer gezielten Diagnose gemessen, KEIN Block - kein 429,
+    keine Sperre, keine leere Seite) den kompletten restlichen Tageslauf:
+    der Fehler lief ungefangen durch `taeglichenLaufDurchfuehren()` nach
+    oben, und weil `grosserLaufHeuteSetzen()` schon VOR dem Lauf gesetzt
+    wird, triggerte die Suchbegriff-Liste fuer den Rest des Tages nicht
+    erneut (die Warteschlange ist durch `haupt()`s eigene Wiederanlauf-
+    Schleife bereits selbstheilend, die Liste war es nicht). Neuer Wrapper
+    `einenListenEintragMitRetryAbarbeiten()` (`index.js`), NUR fuer die
+    Liste: 1 Wiederholungsversuch nach 20-30s Pause, dann ueberspringen +
+    in der neuen Tabelle `begriffe_fehler` vermerken (`src/db.js:
+    begriffFehlerVermerken`/`begriffErfolgVermerken`/`begriffeFehlerAlle`,
+    geloescht bei naechstem Erfolg). 3 Begriffe HINTEREINANDER endgueltig
+    gescheitert (nach je einem Wiederholungsversuch) wirft einen normalen
+    Error, der durch den SCHON VORHANDENEN `fehlerHintereinander`-Pfad in
+    `haupt()` laeuft - bewusst KEIN zweiter, paralleler Zaehler. Echte
+    Blockaden (429/Sperrverdacht) werden weiterhin sofort durchgereicht,
+    unveraendert. Zusaetzlicher Fix: `begriffeLetzteLaeufe()` schloss
+    bisher nur `status='laeuft'` aus, jetzt zusaetzlich `'fehler'` - ein
+    gescheiterter Lauf zaehlte vorher faelschlich als "gesucht" und
+    wanderte ans Ende der "laengste nicht gesucht zuerst"-Reihenfolge.
+    Oberflaeche (`web.js`: `/api/begriffe`, `public/index.html`:
+    `begriffeLaden()`) zeigt pro Begriff "⚠ fehlgeschlagen am ... : Grund",
+    ab 3x hintereinander zusaetzlich deutlich markiert ("N× hintereinander
+    gescheitert!"). Getestet ohne jede Pinterest-Anfrage (DB-Funktionen
+    gegen eine Kopie von `pins.db`, Kontrollfluss-Logik isoliert mit 6
+    Szenarien nachgebaut, Oberflaeche mit temporaeren Testdaten) UND am
+    echten Morgenlauf vom 17.11. live bestaetigt: "Geographie Memes"
+    scheiterte exakt einmal mit dem bekannten Timeout, wurde nach 20s
+    wiederholt, der zweite Versuch gelang, die Liste lief normal bis zum
+    Tagesziel weiter (125/60 Memes, keine Sperre, kein Waechter). Commit
+    `8843b83`.
 
 ## Weboberflaeche (`public/index.html`)
 
