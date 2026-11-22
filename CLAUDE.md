@@ -651,6 +651,29 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
       Daten geprueft. Der eigentliche Pinterest-Teil (Schritt 1) lief echt,
       Rest aus Zeit-/Budgetgruenden nur isoliert getestet - der echte
       Live-Test ist der naechste Tageslauf.
+23. **Echter Bug gefunden (2026-11-22, auf Nutzer-Nachfrage zu "482 unter
+    Mindest-Herzen ausgeblendet"): Pins mit unbekannter Herzzahl
+    (`keine_herzen=1`, `herzen IS NULL`) waren komplett unsichtbar in der
+    Durchsicht - OHNE in irgendeiner Statistik aufzutauchen.** Ursache:
+    `db.js: memesBedingungenBauen()` filterte mit
+    `NOT (herzen < grenze)` - SQL wertet `NULL < x` als NULL (weder wahr
+    noch falsch), `NOT (NULL)` bleibt NULL, eine `WHERE`-Bedingung, die zu
+    NULL auswertet, gilt wie `false` - die Zeile fiel raus. Live geprueft:
+    333 von 815 unbenutzten, angenommenen Pins betroffen (482 waren
+    korrekt als "zu wenig Herzen" ausgeblendet, 333 zusaetzlich UND
+    unbemerkt durch diesen Bug). Fix: `(herzen IS NULL OR
+    NOT (herzen < grenze))` - laesst Pins mit unbekannter Herzzahl jetzt
+    durch (sie laufen seit Feste Regel 18 ohnehin schon korrekt durch
+    Vorfilter/Endbewertung, OHNE Herzen-Schwelle). Die bestehende
+    "♥ keine"-Markierung in Kachel/Detailansicht (`public/index.html`) war
+    bereits korrekt verdrahtet, nur nie erreichbar. Neuer, sichtbarer
+    Zaehler `herzenUnbekannt` (kopfstatistiken) in der "Heute"-Zeile -
+    bewusst NICHT in `herzenZuWenig` mitgezaehlt ("unbekannt" ist sachlich
+    etwas anderes als "zu wenig"). Getestet: Fix-Logik direkt gegen die
+    echte, unveraenderte Datenbank nachgerechnet (333 vorher unsichtbar,
+    nachher sichtbar, Summe 482+333=815 passt exakt), `herzenUnbekannt`
+    live ueber `/api/kopf` bestaetigt (333). `pm2 restart pinscout
+    pinscout-web` (kein Lauf aktiv) fehlerfrei.
 
 ## Weboberflaeche (`public/index.html`)
 

@@ -444,6 +444,7 @@ async function kopfLaden() {
     ${d.suchbegriffListeLeer ? `<span class="warnteil">⚠ Suchbegriff-Liste ist leer (keine aktiven Begriffe)</span>` : ''}
     ${d.statistiken && d.statistiken.sprachePruefen ? `<span class="warnteil">🌐 ${d.statistiken.sprachePruefen} Sprache prüfen</span>` : ''}
     ${d.statistiken && d.statistiken.herzenZuWenig ? `<span>${d.statistiken.herzenZuWenig} unter Mindest-Herzen ausgeblendet</span>` : ''}
+    ${d.statistiken && d.statistiken.herzenUnbekannt ? `<span title="Herzzahl unbekannt (keine_herzen) - erscheinen normal in der Durchsicht, nur markiert">${d.statistiken.herzenUnbekannt} ohne bekannte Herzzahl (in der Durchsicht)</span>` : ''}
   `;
   document.getElementById('themenzeile').innerHTML = d.themenZaehler.map(t => `<span>${t.thema || '(ohne Thema)'} ${t.n}</span>`).join('') || '(noch keine angenommenen Memes)';
   // Punkt 4: "Sprache pruefen"-Chip in der Filterleiste - nur sichtbar, wenn

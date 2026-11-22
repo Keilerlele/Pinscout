@@ -1092,6 +1092,18 @@ function kopfstatistiken(db, grenzen) {
       WHERE status = 'angenommen' AND aussortiert = 0 AND verwendet = 0 AND schon_verwendet = 0
         AND ${herzenUnterGrenzeSql()}
     `, grenzen.en, grenzen.de),
+    // Auftrag 2026-11-22: eigener, sichtbarer Zaehler fuer "herzen IS NULL"
+    // (keine_herzen=1, siehe Feste Regel 18) - diese Pins sollen laut
+    // Vorgabe NORMAL in der Durchsicht erscheinen (nur als "keine Herzen"
+    // markiert), nicht ausgeblendet werden. Herzen-Schwellen-Vergleich mit
+    // NULL liefert in SQL weder wahr noch falsch, sondern NULL - zaehlt hier
+    // deshalb bewusst NICHT mit zu herzenZuWenig (das waere sachlich falsch:
+    // "unbekannt" ist nicht dasselbe wie "zu wenig").
+    herzenUnbekannt: zaehlen(`
+      SELECT COUNT(*) as n FROM pins
+      WHERE status = 'angenommen' AND aussortiert = 0 AND verwendet = 0 AND schon_verwendet = 0
+        AND herzen IS NULL
+    `),
   };
 }
 
@@ -1167,7 +1179,15 @@ function memesBedingungenBauen(filter = {}, grenzen) {
   // Punkt 3 (2026-10-13): schon gesammelte, noch nicht durchgesehene Pins
   // unter der NEUEN Mindest-Herzen-Grenze ausblenden (nicht loeschen) - siehe
   // kopfstatistiken() fuer den dazugehoerigen Zaehler.
-  if (grenzen) { bedingungen.push(`NOT (${herzenUnterGrenzeSql()})`); params.push(grenzen.en, grenzen.de); }
+  // Auftrag 2026-11-22 (echter Bug, live gefunden: 333 Pins mit
+  // herzen IS NULL waren dadurch komplett unsichtbar, OHNE in irgendeiner
+  // Statistik aufzutauchen): SQL wertet "NULL < x" als NULL (weder wahr
+  // noch falsch), "NOT (NULL)" bleibt NULL - eine Pin-Zeile mit
+  // herzen=NULL (keine_herzen=1, siehe Feste Regel 18) fiel durch
+  // "NOT (herzen < grenze)" deshalb IMMER raus, obwohl sie laut Vorgabe
+  // normal (nur als "keine Herzen" markiert) erscheinen soll. Jetzt
+  // explizit durchgelassen: "herzen IS NULL OR NOT (herzen < grenze)".
+  if (grenzen) { bedingungen.push(`(herzen IS NULL OR NOT (${herzenUnterGrenzeSql()}))`); params.push(grenzen.en, grenzen.de); }
   return { bedingungen, params };
 }
 
