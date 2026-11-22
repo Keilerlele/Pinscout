@@ -104,6 +104,18 @@ async function geheZuUndPruefen(page, url, { conn, einstellungen, timeout } = {}
     if (sperrStatus.gesperrt) {
       throw new PinterestGesperrtError(`Pinterest-Zugriff gesperrt bis ${sperrStatus.bis} (${sperrStatus.grund}).`);
     }
+    // Auftrag 2026-11-22: VOR dem Seitenaufruf pruefen (reiner Lesezugriff,
+    // seitenaufrufeHeute() zaehlt NICHT mit) statt wie vorher erst beim
+    // Zaehlen selbst zu bemerken, dass das Limit schon ueberschritten ist -
+    // das zaehlte naemlich IMMER mit, auch wenn direkt danach abgebrochen
+    // wurde (seitenaufrufZaehlen() erhoeht unbedingt), wodurch wiederholte,
+    // sofort scheiternde Versuche den Zaehler immer weiter hochtrieben statt
+    // ihn stehen zu lassen.
+    const maxProTag = einstellungen?.sammlerMaxSeitenaufrufeProTag ?? 300;
+    const heutigerStand = dbMod.seitenaufrufeHeute(conn);
+    if (heutigerStand >= maxProTag) {
+      throw new TageslimitErreichtError(`Hartes Tageslimit fuer Seitenaufrufe erreicht (${heutigerStand}/${maxProTag}).`);
+    }
   }
 
   const mindestabstandMs = einstellungen?.mindestabstandSeitenaufrufMs ?? MINDESTABSTAND_MS_DEFAULT;
@@ -113,13 +125,7 @@ async function geheZuUndPruefen(page, url, { conn, einstellungen, timeout } = {}
   }
   letzterSeitenaufrufMs = Date.now();
 
-  if (conn) {
-    const maxProTag = einstellungen?.sammlerMaxSeitenaufrufeProTag ?? 300;
-    const heutigerStand = dbMod.seitenaufrufZaehlen(conn);
-    if (heutigerStand > maxProTag) {
-      throw new TageslimitErreichtError(`Hartes Tageslimit fuer Seitenaufrufe erreicht (${heutigerStand}/${maxProTag}).`);
-    }
-  }
+  if (conn) dbMod.seitenaufrufZaehlen(conn); // jetzt erst zaehlen, NACH der Vorab-Pruefung, direkt vor dem echten goto
 
   const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: timeout ?? 30000 });
   await seiteNachLadenPruefen(page, response, url);
@@ -131,11 +137,14 @@ async function geheZuUndPruefen(page, url, { conn, einstellungen, timeout } = {}
 // gleichermassen Pinterest-Anfragen aus (ein Scroll laedt per XHR nach).
 function scrollSchrittZaehlen(conn, einstellungen) {
   if (!conn) return;
+  // Auftrag 2026-11-22: gleiche Reihenfolge wie geheZuUndPruefen() oben -
+  // erst pruefen (reiner Lesezugriff), dann erst zaehlen.
   const maxProTag = einstellungen?.sammlerMaxSeitenaufrufeProTag ?? 300;
-  const heutigerStand = dbMod.seitenaufrufZaehlen(conn);
-  if (heutigerStand > maxProTag) {
+  const heutigerStand = dbMod.seitenaufrufeHeute(conn);
+  if (heutigerStand >= maxProTag) {
     throw new TageslimitErreichtError(`Hartes Tageslimit fuer Seitenaufrufe/Scrolls erreicht (${heutigerStand}/${maxProTag}).`);
   }
+  dbMod.seitenaufrufZaehlen(conn);
 }
 
 // Schritt 2 (2026-10-13, Nutzer-Entscheidung "Startseite bleibt komplett

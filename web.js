@@ -147,6 +147,12 @@ app.get('/api/kopf', (req, res) => {
     ...pm2StatusAbfragen(),
     lauf: laufendZeile,
     suchstoffVorhanden: suchstoffVorhanden(einstAktuell),
+    // Auftrag 2026-11-22 (Punkt 4): eigenes Feld NUR fuer "Suchbegriff-Liste
+    // selbst leer" - suchstoffVorhanden oben buendelt das bereits MIT der
+    // Warteschlange zusammen (ODER-verknuepft), hier soll aber genau DIESER
+    // Einzelfall in der Oberflaeche sichtbar sein, auch wenn die
+    // Warteschlange gerade etwas enthaelt.
+    suchbegriffListeLeer: flacheSucheListe(begriffeLesen()).length === 0,
     leerlauf: !laufendZeile && einstAktuell.automatikBetrieb === false,
     automatikBetrieb: einstAktuell.automatikBetrieb !== false,
     naechsteQuelle: naechsteQuelleVorschau(einstAktuell),
@@ -169,6 +175,12 @@ app.get('/api/kopf', (req, res) => {
     heute: dbMod.heuteStatistiken(conn),
     themenZaehler: dbMod.themenZaehler(conn),
   });
+});
+
+// Auftrag 2026-11-22 (Punkt 6): pro Tag + Quelle (Suche/Kette/Aehnliche) -
+// fuer den Vergleich "was bringt mehr pro Seitenaufruf" nach ein paar Tagen.
+app.get('/api/kettenstatistik', (req, res) => {
+  res.json({ tage: dbMod.tagesStatistikProQuelle(conn) });
 });
 
 app.get('/api/filter-optionen', (req, res) => {
@@ -342,6 +354,17 @@ app.get('/api/einstellungen', (req, res) => {
     // Hand in config/einstellungen.json.
     zielAngenommenProTag: aktuell.zielAngenommenProTag ?? 100,
     sammlerMaxSeitenaufrufeProTag: aktuell.sammlerMaxSeitenaufrufeProTag ?? 300,
+    // Auftrag 2026-11-22 (Punkt 5): wieder AN (siehe config/einstellungen.json)
+    herzenEinzelabfrageAktiv: aktuell.herzenEinzelabfrageAktiv !== false,
+    // Auftrag 2026-11-22 (Kettensuche, Punkte 1/2/4)
+    kettensucheAktiv: aktuell.kettensucheAktiv !== false,
+    kettenMaxScrollsProSchritt: aktuell.kettenMaxScrollsProSchritt ?? 1,
+    kettenMaxSchritteOhneErfolg: aktuell.kettenMaxSchritteOhneErfolg ?? 3,
+    kettenMaxSchritte: aktuell.kettenMaxSchritte ?? 15,
+    kettenTopNProSchritt: aktuell.kettenTopNProSchritt ?? 25,
+    budgetAnteilKette: aktuell.budgetAnteilKette ?? 0.5,
+    suchbegriffWiederholungsTageAktiv: aktuell.suchbegriffWiederholungsTageAktiv !== false,
+    suchbegriffWiederholungsTage: aktuell.suchbegriffWiederholungsTage ?? 3,
   });
 });
 
@@ -349,8 +372,17 @@ app.post('/api/einstellungen', (req, res) => {
   const aktuell = einstellungenLesen();
   if (typeof req.body.automatikBetrieb === 'boolean') aktuell.automatikBetrieb = req.body.automatikBetrieb;
   if (typeof req.body.quelleAehnlichePinsAktiv === 'boolean') aktuell.quelleAehnlichePinsAktiv = req.body.quelleAehnlichePinsAktiv;
+  if (typeof req.body.herzenEinzelabfrageAktiv === 'boolean') aktuell.herzenEinzelabfrageAktiv = req.body.herzenEinzelabfrageAktiv;
+  if (typeof req.body.kettensucheAktiv === 'boolean') aktuell.kettensucheAktiv = req.body.kettensucheAktiv;
+  if (typeof req.body.suchbegriffWiederholungsTageAktiv === 'boolean') aktuell.suchbegriffWiederholungsTageAktiv = req.body.suchbegriffWiederholungsTageAktiv;
   if (Number.isFinite(req.body.zielAngenommenProTag) && req.body.zielAngenommenProTag > 0) aktuell.zielAngenommenProTag = Math.round(req.body.zielAngenommenProTag);
   if (Number.isFinite(req.body.sammlerMaxSeitenaufrufeProTag) && req.body.sammlerMaxSeitenaufrufeProTag > 0) aktuell.sammlerMaxSeitenaufrufeProTag = Math.round(req.body.sammlerMaxSeitenaufrufeProTag);
+  if (Number.isFinite(req.body.kettenMaxScrollsProSchritt) && req.body.kettenMaxScrollsProSchritt > 0) aktuell.kettenMaxScrollsProSchritt = Math.round(req.body.kettenMaxScrollsProSchritt);
+  if (Number.isFinite(req.body.kettenMaxSchritteOhneErfolg) && req.body.kettenMaxSchritteOhneErfolg > 0) aktuell.kettenMaxSchritteOhneErfolg = Math.round(req.body.kettenMaxSchritteOhneErfolg);
+  if (Number.isFinite(req.body.kettenMaxSchritte) && req.body.kettenMaxSchritte > 0) aktuell.kettenMaxSchritte = Math.round(req.body.kettenMaxSchritte);
+  if (Number.isFinite(req.body.kettenTopNProSchritt) && req.body.kettenTopNProSchritt > 0) aktuell.kettenTopNProSchritt = Math.round(req.body.kettenTopNProSchritt);
+  if (Number.isFinite(req.body.budgetAnteilKette) && req.body.budgetAnteilKette >= 0 && req.body.budgetAnteilKette <= 1) aktuell.budgetAnteilKette = req.body.budgetAnteilKette;
+  if (Number.isFinite(req.body.suchbegriffWiederholungsTage) && req.body.suchbegriffWiederholungsTage > 0) aktuell.suchbegriffWiederholungsTage = Math.round(req.body.suchbegriffWiederholungsTage);
   jsonAtomarSchreiben(EINSTELLUNGEN_PFAD, aktuell);
   res.json({ ok: true });
 });

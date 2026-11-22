@@ -27,8 +27,8 @@
 const fs = require('fs');
 const path = require('path');
 const dbMod = require('./src/db');
-const { browserStarten, pruefeAngemeldet, PinterestGesperrtError, TageslimitErreichtError } = require('./src/browser');
-const { seiteMitschneiden, warte, zufaelligeWartezeit } = require('./src/mitschnitt');
+const { browserStarten, pruefeAngemeldet, geheZuUndPruefen, scrollSchrittZaehlen, PinterestGesperrtError, TageslimitErreichtError } = require('./src/browser');
+const { seiteMitschneiden, pinsAusJsonZiehen, pinNormalisieren, warte, zufaelligeWartezeit } = require('./src/mitschnitt');
 const { suchUrl, pinDetailUrl, themaFuerBegriff, flacheSucheListe } = require('./src/quellen');
 const { herzenSicherstellen, vorfilterAnwenden } = require('./src/pipeline');
 const { bildHerunterladenUndHashen, findeDuplikat } = require('./src/bild');
@@ -85,6 +85,58 @@ function naechsteBegriffeNachAlter(conn, begriffeConfigAktuell) {
       if (!b.zuletztGesuchtAm) return 1;
       return new Date(a.zuletztGesuchtAm) - new Date(b.zuletztGesuchtAm);
     });
+}
+
+// Auftrag 2026-11-22 (Punkt 6): gleiche Schwelle wie die "schwach"-Anzeige
+// in der Weboberflaeche (public/index.html: begriffIstSchwach()) - mind.
+// 100 gesehen UND unter 5% davon angenommen.
+function istBegriffSchwach(stat) {
+  if (!stat || !stat.gefunden || stat.gefunden < 100) return false;
+  return (stat.angenommen / stat.gefunden) < 0.05;
+}
+// Wie naechsteBegriffeNachAlter() oben, aber als schwach markierte Begriffe
+// werden ans Ende sortiert (auch wenn sie laenger nicht gesucht wurden als
+// andere) - innerhalb beider Gruppen bleibt die Alters-Sortierung erhalten.
+// Eigene, zusaetzliche Funktion statt die bestehende zu aendern (die bleibt
+// unveraendert fuer den Fall, dass sie noch woanders ohne Schwach-Sortierung
+// gebraucht wird).
+// live (optional): wenn suchbegriffWiederholungsTageAktiv (Standard true,
+// Auftrag 2026-11-22) NICHT explizit auf false steht, werden Begriffe
+// ausgeschlossen, die innerhalb der letzten suchbegriffWiederholungsTage
+// (Standard 3) Tage schon gesucht wurden - ersetzt das "von vorne beginnen,
+// sobald die Liste durch ist" von Feste Regel 21. Schalter schaltet auf die
+// ALTE Logik zurueck (reihenfolge bleibt vollstaendig, keine Tage-Filterung)
+// - die bleibt dafuer unveraendert im Code.
+function naechsteBegriffeNachAlterMitSchwachZuletzt(conn, begriffeConfigAktuell, live) {
+  let reihenfolge = naechsteBegriffeNachAlter(conn, begriffeConfigAktuell);
+  if (!live || live.suchbegriffWiederholungsTageAktiv !== false) {
+    const tageMs = (live?.suchbegriffWiederholungsTage ?? 3) * 24 * 60 * 60 * 1000;
+    const grenze = Date.now() - tageMs;
+    reihenfolge = reihenfolge.filter((e) => !e.zuletztGesuchtAm || new Date(e.zuletztGesuchtAm).getTime() < grenze);
+  }
+  const stats = dbMod.begriffeStatistiken(conn);
+  const normal = [], schwach = [];
+  for (const e of reihenfolge) {
+    (istBegriffSchwach(stats[e.begriff]) ? schwach : normal).push(e);
+  }
+  return [...normal, ...schwach];
+}
+
+// Auftrag 2026-11-22 (Punkt 2, Budget-Aufteilung): selbstausgleichend -
+// vergleicht, wie viele Seitenaufrufe HEUTE schon je Quelle verbraucht
+// wurden (dbMod.tagesStatistikProQuelle, bereits vorhandene Daten aus
+// laeufe), und waehlt die Quelle, deren bisheriger Anteil unter ihrem
+// Ziel-Anteil liegt. Ohne bisherige Aktivitaet heute: beliebig 'suche'.
+function naechsteQuelleFuerBudget(conn, live) {
+  const heute = new Date().toISOString().slice(0, 10);
+  const stats = dbMod.tagesStatistikProQuelle(conn).filter((s) => s.tag === heute);
+  const verbraucht = (quelle) => stats.find((s) => s.quelle === quelle)?.seitenaufrufe || 0;
+  const sucheVerbraucht = verbraucht('suche');
+  const kettenVerbraucht = verbraucht('kette');
+  const gesamt = sucheVerbraucht + kettenVerbraucht;
+  if (gesamt === 0) return 'suche';
+  const zielKette = live.budgetAnteilKette ?? 0.5;
+  return (kettenVerbraucht / gesamt) < zielKette ? 'kette' : 'suche';
 }
 
 // Punkt 3: web.js setzt (prozessuebergreifend, ueber die gemeinsame DB) das
@@ -307,6 +359,78 @@ async function batchVerarbeiten({ conn, page, laufId, ebene, zusatzAbbruchFn }) 
     heruntergeladenAnzahl,
     doppeltAnzahl,
   };
+}
+
+// ============================================================
+// Kettensuche (Auftrag 2026-11-22) - EIN Schritt: Pin-Detailseite oeffnen,
+// kettenMaxScrollsProSchritt Scroll-Schuebe, aehnliche Pins einsammeln.
+// Schritt 1 (echter Test, 5 von 10 erlaubten Seitenaufrufen) ergab: diese
+// Seite liefert NIE reaction_counts (Herzen) direkt mit, anders als die
+// normale Suche - nur 'aggregated_pin_data.aggregated_stats.saves' ist bei
+// einem Teil der Pins vorhanden. Nutzer-Entscheidung danach: Top-N (Standard
+// 25, konfigurierbar) werden NICHT nach saves vorsortiert, sondern in der
+// Reihenfolge genommen, wie Pinterest sie liefert (saves ist nicht
+// zuverlaessig genug) - NUR diese N werden ueberhaupt gespeichert/
+// heruntergeladen (begrenzt die Laufzeit - bei 40-90 Pins pro Schritt waere
+// sonst JEDER einzeln an der jetzt wieder aktiven Herz-Einzelabfrage
+// vorbeigelaufen, mehrere Minuten pro Schritt). Der naechste Hop wird unter
+// diesen N per ECHTER Herzzahl gewaehlt (kommt automatisch aus
+// batchVerarbeiten()/herzenSicherstellen(), keine zusaetzliche eigene
+// Herzen-Abfrage noetig) - Kandidaten mit 'meme' in Titel/Beschreibung
+// werden bevorzugt (kostenlos). Ein Kandidat, der in UNSERER DB schon einen
+// Bilderkennungs-Stand OHNE Text hat (status='ohne_text'), wird NICHT als
+// Hop gewaehlt (naechstbester stattdessen) - ohne vorhandenen Stand wird
+// normal gewaehlt (nicht gewartet). ALLE Top-N-Pins landen ganz normal in
+// der Durchsicht (wie jeder andere Fund), nicht nur der gewaehlte Hop.
+async function kettenSchrittAusfuehren({ conn, page, pinId, laufId, einstellungen, log, zusatzAbbruchFn }) {
+  const gesammelt = [];
+  const antwortHandler = async (response) => {
+    try {
+      const antwortUrl = response.url();
+      if (!antwortUrl.includes('/resource/') || !antwortUrl.includes('/get/')) return;
+      const contentType = response.headers()['content-type'] || '';
+      if (!contentType.includes('json')) return;
+      const json = await response.json().catch(() => null);
+      if (!json) return;
+      gesammelt.push(...pinsAusJsonZiehen(json));
+    } catch (e) {
+      log(`[kette] Warnung: Antwort konnte nicht ausgewertet werden (${e.message})`);
+    }
+  };
+  page.on('response', antwortHandler);
+  try {
+    await geheZuUndPruefen(page, pinDetailUrl(pinId), { conn, einstellungen, timeout: 30000 });
+    await pruefeAngemeldet(page);
+    const scrollSchritte = einstellungen.kettenMaxScrollsProSchritt ?? 1;
+    for (let s = 0; s < scrollSchritte; s++) {
+      zusatzAbbruchFn?.();
+      scrollSchrittZaehlen(conn, einstellungen);
+      await page.mouse.wheel(0, 1800 + Math.random() * 800);
+      await warte(zufaelligeWartezeit(einstellungen.scrollPauseMinMs, einstellungen.scrollPauseMaxMs));
+    }
+  } finally {
+    page.off('response', antwortHandler);
+  }
+
+  const andere = gesammelt.filter((p) => String(p.id) !== String(pinId));
+  const topN = andere.slice(0, einstellungen.kettenTopNProSchritt ?? 25);
+  const titelHatMeme = {};
+  for (const roh of topN) {
+    titelHatMeme[String(roh.id)] = /meme/i.test(`${roh.grid_title || ''} ${roh.description || ''}`);
+    const pin = pinNormalisieren(roh, 'kette', null, 'unbekannt', laufId);
+    if (pin) dbMod.pinEinfuegenFallsNeu(conn, pin);
+  }
+  if (!topN.length) return { heruntergeladenAnzahl: 0, naechsterPin: null };
+
+  const ergebnis = await batchVerarbeiten({ conn, page, laufId, ebene: 'kette', zusatzAbbruchFn });
+
+  const ids = topN.map((p) => String(p.id));
+  const kandidaten = conn.prepare(
+    `SELECT pin_id, herzen, status FROM pins WHERE pin_id IN (${ids.map(() => '?').join(',')}) AND herzen IS NOT NULL`
+  ).all(...ids).filter((p) => p.status !== 'ohne_text');
+  kandidaten.sort((a, b) => ((titelHatMeme[b.pin_id] ? 1 : 0) - (titelHatMeme[a.pin_id] ? 1 : 0)) || (b.herzen - a.herzen));
+
+  return { heruntergeladenAnzahl: ergebnis.heruntergeladenAnzahl, naechsterPin: kandidaten[0]?.pin_id || null };
 }
 
 // Beim Start: Pins, deren Download beim letzten Programmlauf unterbrochen
@@ -543,6 +667,13 @@ async function taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange }
   // ankommen (status='angenommen') - siehe warteAufVisionAbschlussFuerLauf()
   // + die Zaehlung direkt nach jedem Durchlauf unten.
   let gesamtAngenommen = 0;
+  // Auftrag 2026-11-22 (Kettensuche): Zustand der aktuell laufenden Kette
+  // (null = keine aktive Kette, naechste kettenEinheitAusfuehren()-Ausfuehrung
+  // startet eine neue). kettenVerfuegbar wird einmalig false, wenn kein
+  // Ketten-Start mehr gefunden wird (sonst wuerde naechsteQuelleFuerBudget()
+  // endlos 'kette' waehlen, ohne dass je etwas passiert).
+  let ketteState = null;
+  let kettenVerfuegbar = true;
   let leerHintereinander = 0;
   let suchDurchlaeufe = 0;
   let aehnlicheDurchlaeufe = 0;
@@ -569,6 +700,44 @@ async function taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange }
     if (!laufId) return;
     await warteAufVisionAbschlussFuerLauf(conn, laufId, startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
     gesamtAngenommen += dbMod.angenommenAnzahlFuerLauf(conn, laufId);
+  }
+
+  // Auftrag 2026-11-22 (Kettensuche): EIN Schritt (oder Kettenstart, falls
+  // gerade keine Kette laeuft). Gibt true zurueck, wenn der Tageslauf normal
+  // weitermachen soll (egal ob die Kette selbst beendet wurde - dann beginnt
+  // die naechste Ausfuehrung einfach eine neue), false bei einem echten
+  // Abbruchgrund (ueber eine geworfene Ausnahme, siehe aussen catch).
+  async function kettenEinheitAusfuehren() {
+    if (!ketteState) {
+      const start = dbMod.naechsterKettenStart(conn);
+      if (!start) {
+        log('[kette] Kein angenommenes Meme mit Herzen fuer einen neuen Ketten-Start verfuegbar - Kettensuche fuer den Rest dieses Laufs pausiert, normale Suche uebernimmt das Budget.');
+        kettenVerfuegbar = false;
+        return true;
+      }
+      const laufId = neueLaufId('kette', null);
+      dbMod.laufAnlegen(conn, { lauf_id: laufId, quelle: 'kette', ziel_anzahl: null });
+      dbMod.kettenStartBenutztSetzen(conn, start.pin_id);
+      ketteState = { pinId: start.pin_id, laufId, schritteOhneErfolg: 0, schritteGesamt: 0 };
+      log(`[kette] Neue Kette gestartet ab Pin ${start.pin_id} (${start.herzen} Herzen).`);
+    }
+    const zusatzAbbruchFn = () => pruefeZeitlimit(startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
+    const ergebnis = await kettenSchrittAusfuehren({ conn, page, pinId: ketteState.pinId, laufId: ketteState.laufId, einstellungen: live, log, zusatzAbbruchFn });
+    ketteState.schritteGesamt++;
+    if (ergebnis.heruntergeladenAnzahl > 0) ketteState.schritteOhneErfolg = 0;
+    else ketteState.schritteOhneErfolg++;
+    await aufBilderkennungWartenUndZaehlen(ketteState.laufId);
+    const kettenMaxOhneErfolg = live.kettenMaxSchritteOhneErfolg ?? 3;
+    const kettenMax = live.kettenMaxSchritte ?? 15;
+    const beenden = !ergebnis.naechsterPin || ketteState.schritteOhneErfolg >= kettenMaxOhneErfolg || ketteState.schritteGesamt >= kettenMax;
+    if (beenden) {
+      log(`[kette] Kette beendet nach ${ketteState.schritteGesamt} Schritt(en) (${ketteState.schritteOhneErfolg} ohne Erfolg in Folge, naechsterPin=${ergebnis.naechsterPin || '-'}).`);
+      dbMod.laufAbschliessen(conn, ketteState.laufId, 'fertig');
+      ketteState = null;
+    } else {
+      ketteState.pinId = ergebnis.naechsterPin;
+    }
+    return true;
   }
 
   async function evtlAehnlichePinsEinschieben() {
@@ -682,19 +851,48 @@ async function taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange }
       if (!weiter) return;
     }
 
-    // 2. Suchbegriff-Liste, am laengsten nicht gesucht zuerst, gekappte Scrolls.
-    // Auftrag 2026-11-17: Tagesziel zaehlt jetzt gesamtAngenommen (in der
-    // Durchsicht angekommen), nicht mehr gesamtHeruntergeladen - siehe
-    // aufBilderkennungWartenUndZaehlen() oben.
+    // 2. Suchbegriff-Liste, am laengsten nicht gesucht zuerst (schwach
+    // markierte zuletzt), gekappte Scrolls. Auftrag 2026-11-17: Tagesziel
+    // zaehlt gesamtAngenommen (in der Durchsicht angekommen), nicht mehr
+    // gesamtHeruntergeladen - siehe aufBilderkennungWartenUndZaehlen() oben.
+    // Auftrag 2026-11-22 (Punkt 6): ist die Liste einmal komplett
+    // durchlaufen OHNE dass das Tagesziel erreicht wurde, NICHT beenden,
+    // sondern von vorn beginnen (frisch berechnete Alters-Reihenfolge - die
+    // gerade bearbeiteten Begriffe sind jetzt automatisch die am laengsten
+    // nicht gesuchten). Endet nur noch durch: Tagesziel erreicht (Log nach
+    // dem try/catch), eine echte Ausnahme (Zeitlimit/Tageslimit/Abbruch/
+    // Blockade, siehe catch unten) oder eine WIRKLICH leere Liste (sofortiger
+    // return - dieser Fall wird nie erneut versucht, kein Endlos-Loop
+    // moeglich). Die bestehende "leerer Durchlauf"-Notbremse
+    // (leerHintereinander >= abbruchSchwelle, siehe einenEintragAbarbeiten)
+    // bleibt zusaetzlich bestehen und verhindert ein endloses, voellig
+    // unproduktives Wiederholen derselben Begriffe.
+    // Auftrag 2026-11-22 (Punkt 2): pro Einheit (ein Suchbegriff ODER ein
+    // Kettenschritt) wird live neu entschieden, welche Quelle als naechstes
+    // drankommt (naechsteQuelleFuerBudget - selbstausgleichend anhand der
+    // heute schon verbrauchten Seitenaufrufe je Quelle). kettensucheAktiv
+    // schaltet die Kette komplett ab (dann wie bisher nur Suchbegriffe).
     if (!nurWarteschlange && gesamtAngenommen < (live.zielAngenommenProTag ?? 100)) {
-      const reihenfolge = naechsteBegriffeNachAlter(conn, liveBegriffeConfig());
-      if (!reihenfolge.length) {
-        log('[start] Warteschlange UND Suchbegriff-Liste sind leer - nichts mehr zu tun.');
-        dbMod.letztenLaufGrundSetzen(conn, 'liste_leer');
-      }
-      for (const eintrag of reihenfolge) {
-        if (gesamtAngenommen >= (live.zielAngenommenProTag ?? 100)) break;
+      let reihenfolge = naechsteBegriffeNachAlterMitSchwachZuletzt(conn, liveBegriffeConfig(), live);
+      let cursor = 0;
+      while (gesamtAngenommen < (live.zielAngenommenProTag ?? 100)) {
         pruefeZeitlimit(startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
+        const quelle = (live.kettensucheAktiv !== false && kettenVerfuegbar) ? naechsteQuelleFuerBudget(conn, live) : 'suche';
+        if (quelle === 'kette') {
+          const weiter = await kettenEinheitAusfuehren();
+          if (!weiter) return;
+          continue;
+        }
+        if (cursor >= reihenfolge.length) {
+          reihenfolge = naechsteBegriffeNachAlterMitSchwachZuletzt(conn, liveBegriffeConfig(), live);
+          cursor = 0;
+          if (!reihenfolge.length) {
+            log('[start] Warteschlange UND Suchbegriff-Liste sind leer (oder alle Begriffe innerhalb des Wiederholungs-Zeitraums) - nichts mehr zu tun.');
+            dbMod.letztenLaufGrundSetzen(conn, 'liste_leer');
+            return;
+          }
+        }
+        const eintrag = reihenfolge[cursor++];
         const weiter = await einenListenEintragMitRetryAbarbeiten(eintrag);
         if (!weiter) return;
       }
@@ -736,6 +934,7 @@ async function haupt() {
   let unterbrocheneDownloadsErledigt = false;
   let sperrGemeldet = false;
   let waechterGemeldet = false;
+  let tageslimitGemeldet = false; // Auftrag 2026-11-22
   while (true) {
     // Punkt 5 (2026-10-13, nach dem DRITTEN unkontrollierten Loop-Vorfall):
     // UNBEDINGTE Mindestpause in JEDER Runde, vor jeder Bedingung - egal
@@ -773,6 +972,31 @@ async function haupt() {
     if (sperrGemeldet) {
       log('[notbremse] Sperre ausgelaufen - Sammler nimmt den Betrieb wieder auf.');
       sperrGemeldet = false;
+    }
+
+    // Auftrag 2026-11-22: VOR jedem Browser-Start pruefen, ob das
+    // Seitenaufruf-Tageslimit schon erreicht ist - sonst wird (frueher
+    // live reproduziert, 22.11. ab 11:32 Uhr) jeder wartende
+    // Warteschlangen-Eintrag im Minutentakt angefasst, obwohl von
+    // vornherein feststeht, dass er sofort wieder abbricht. Reiner
+    // Lesezugriff (seitenaufrufeHeute(), zaehlt nicht mit) - kein Browser,
+    // keine Pinterest-Anfrage, der wartende Eintrag bleibt dabei
+    // UNVERAENDERT in der Warteschlange stehen (Punkt 3: wird NICHT als
+    // abgebrochen verbucht). Loest sich von selbst an der naechsten
+    // Kalendertag-Grenze (seitenaufrufeHeute() resettet dort automatisch).
+    const tageslimitMax = liveEinstellungen().sammlerMaxSeitenaufrufeProTag ?? 300;
+    const tageslimitStand = dbMod.seitenaufrufeHeute(conn);
+    if (tageslimitStand >= tageslimitMax) {
+      if (!tageslimitGemeldet) {
+        log(`[notbremse] Seitenaufruf-Tageslimit erreicht (${tageslimitStand}/${tageslimitMax}) - keine weiteren Seitenaufrufe heute, Sammler pausiert bis zum naechsten Kalendertag. Wartende Warteschlangen-Eintraege bleiben erhalten.`);
+        tageslimitGemeldet = true;
+      }
+      await warte(30000);
+      continue;
+    }
+    if (tageslimitGemeldet) {
+      log('[notbremse] Neuer Tag - Seitenaufruf-Tageslimit zurueckgesetzt, Sammler nimmt den Betrieb wieder auf.');
+      tageslimitGemeldet = false;
     }
 
     if (!unterbrocheneDownloadsErledigt) {

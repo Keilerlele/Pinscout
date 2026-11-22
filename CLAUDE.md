@@ -494,6 +494,163 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     waehrend des Wartens fertig werdenden Pins, Timeout-Verhalten) - echter
     Live-Test ist der naechste Tageslauf. `pm2 restart pinscout
     pinscout-web` (kein Lauf aktiv) fehlerfrei. Commit `3167b86`.
+21. **Mehrere Korrekturen vom 22.11. (Analyse eines echten 110-Seitenaufrufe-
+    Tages):**
+    - **Fehlendes `return` nach "Liste leer"** (`index.js`,
+      `taeglichenLaufDurchfuehren`): ueberschrieb Log UND `beendet_grund`
+      fälschlich mit "ziel_erreicht", sowohl im echten "Liste ist leer"-Fall
+      als auch (haeufiger) wenn die Liste einmal komplett durchlaufen wurde,
+      ohne das Tagesziel zu erreichen - live am 22.11. reproduziert
+      ("Tagesziel erreicht: 69/100").
+    - **Tageslimit-Pruef-Reihenfolge** (`browser.js`:
+      `geheZuUndPruefen`/`scrollSchrittZaehlen`): `seitenaufrufZaehlen()`
+      ERHOEHT den Zaehler als Nebeneffekt des Lesens - wurde bisher VOR der
+      Pruefung aufgerufen, zaehlte also JEDEN Versuch mit, auch einen sofort
+      abgebrochenen. Jetzt erst `seitenaufrufeHeute()` (reiner Lesezugriff)
+      pruefen, NUR bei Erfolg `seitenaufrufZaehlen()`. Das allein erklaert
+      aber noch nicht das wiederholte Oeffnen trotz bekanntem Limit -
+      zusaetzlich in `haupt()`s Hauptschleife (index.js) eine neue, fruehe
+      Pruefung (wie Sperrstatus/Waechter oben): ist das Tageslimit bereits
+      erreicht, wird GAR KEIN Browser mehr geoeffnet, auch nicht fuer
+      wartende Warteschlangen-Eintraege (die bleiben dabei unveraendert
+      'wartend' stehen, werden NICHT als abgebrochen verbucht) - Sammler
+      pausiert bis zur naechsten Kalendertag-Grenze (loest sich von selbst,
+      `seitenaufrufeHeute()` resettet dort automatisch).
+    - **9 echte Warteschlangen-Eintraege** ("GTA MEMes", "Deutsche Memes",
+      "Jungs vs Mädchen", "Pokemon memes", "Lustige Schlaf Fakten",
+      "Spongebob memes", "Hunde Memes" x2, "HUnde Memes"), die am 22.11. ab
+      11:32 Uhr durch das alte Verhalten faelschlich als 'abgebrochen'
+      verbucht wurden, per einmaligem Skript auf 'wartend' zurueckgesetzt
+      (IDs 84-92, `warteschlange_reihenfolge`/`angelegt_am` unveraendert).
+    - **Oberflaeche** (`/api/kopf`, `public/index.html`): "Seitenaufrufe-
+      Tageslimit"-Zeile zeigt bei Stand 0 jetzt einen deutlichen Warnhinweis
+      ("⛔ ... erreicht - weiter ab morgen") statt nur "0 von X übrig". Neues
+      eigenes Feld `suchbegriffListeLeer` (nur die Liste selbst, anders als
+      das bestehende, mit der Warteschlange ODER-verknuepfte
+      `suchstoffVorhanden`) - zeigt einen eigenen Warnhinweis, wenn keine
+      aktiven Suchbegriffe mehr uebrig sind.
+    - **Herz-Einzelabfrage per Schalter, Standard AUS** (neue Einstellung
+      `herzenEinzelabfrageAktiv`, UI-Checkbox in "Betriebsmodus"): kostet
+      zwar KEIN Seitenaufruf-Budget (reiner `page.evaluate()+fetch()` aus der
+      schon geladenen Seite, kein `page.goto()`), aber durch die feste
+      Drosselung (max. 1 alle ~3-4.5s) massive Wartezeit - ein Lauf mit 51
+      Pins ohne Herzzahl aus der Quelle brauchte dafuer ueber 3 Minuten.
+      Deaktiviert: Pins ohne Herzzahl aus der Quelle werden SOFORT per
+      `db.keineHerzenSetzen()` markiert (gleicher Mechanismus wie bisher bei
+      einer erfolglosen Einzelabfrage), laufen normal durch alle anderen
+      Filter, erscheinen in der Durchsicht als "keine Herzen". Herzen aus der
+      Quelle selbst unveraendert, Schwellen gelten fuer sie weiter.
+    - **Suchbegriff-Liste beginnt nach einem kompletten Durchlauf ohne
+      erreichtes Tagesziel von vorn** (neue Funktion
+      `naechsteBegriffeNachAlterMitSchwachZuletzt()`, ersetzt am einzigen
+      Aufrufort `naechsteBegriffeNachAlter()` - die bleibt unveraendert
+      bestehen) statt den Lauf zu beenden - als schwach markierte Begriffe
+      (gleiche Schwelle wie die "schwach"-Anzeige in der Oberflaeche: ≥100
+      gesehen, <5% angenommen) werden dabei ans Ende sortiert. Die
+      bestehende "leerer Durchlauf"-Notbremse (3x in Folge keine neuen Pins)
+      bleibt als zusaetzliche Absicherung gegen endloses, unproduktives
+      Wiederholen bestehen.
+    - Getestet: `naechsteBegriffeNachAlterMitSchwachZuletzt()` gegen die
+      echten, aktuellen Daten (reiner Lesezugriff) - Reihenfolge entspricht
+      exakt dem echten Morgenlauf. Tageslimit-Pruef-Reihenfolge gegen eine
+      Kopie von `pins.db` isoliert nachgebaut (3 Faelle: knapp erlaubt, knapp
+      verweigert, mehrere Versuche hintereinander erhoehen den Zaehler NICHT
+      weiter - genau der Bug von heute). `herzenSicherstellen()` mit
+      `herzenEinzelabfrageAktiv:false` gegen eine Kopie von `pins.db` mit
+      3 synthetischen Pins - 0ms Laufzeit (keine Drosselung), korrekte
+      `keine_herzen`-Markierung, Herzen aus der Quelle unberuehrt.
+    - **Nebenwirkung beim Ausrollen:** das Zuruecksetzen der 9
+      Warteschlangen-Eintraege fiel zusammen mit den letzten Versuchen des
+      noch laufenden ALTEN Codes (vor dem eigentlichen `pm2 restart`) -
+      zusammen ueberschritten diese kurzfristig die bestehende, DAVON
+      UNABHAENGIGE Browser-Starts-Notbremse (`waechterMaxBrowserStartsProStunde`,
+      Feste Regel 5 oben) und loesten sie aus (Sammler haelt seitdem
+      korrekt anstandslos an, keine weiteren Versuche, keine neuen Fehler
+      seit dem Neustart). Bewusst NICHT selbst zurueckgesetzt (per Design nur
+      explizit per Oberflaeche) - siehe Bericht an den Nutzer.
+22. **Kettensuche (Auftrag 2026-11-22), zweite neue Fundquelle neben
+    Suche/Aehnliche Pins** - Schritt 1 (echter Test, 5 von 10 erlaubten
+    Seitenaufrufen): "Aehnliche Suchen" auf der Suchergebnisseite
+    **funktioniert nicht** (0 passende Links, Screenshot bestaetigt kein
+    sichtbares Element) - dieser Teil wurde NICHT gebaut (Nutzer-Vorgabe:
+    "wenn a) ... nicht funktioniert, baue den betroffenen Teil NICHT ein").
+    Pin-Detailseiten liefern dagegen zuverlaessig viele "aehnliche Pins"
+    (44/67/91 bei 0/1/2 Scroll-Schuebe im Test), ABER NIE eine Herzzahl
+    direkt (anders als die normale Suche) - nur bei einem Teil `saves`
+    (Pinnwand-Speicherungen). Bestehende "Aehnliche Pins"-Logik
+    (`naechsterZugeordneterFuerAehnliche`) ist KEIN Ketten-Mechanismus,
+    sondern ein Einzel-Hop pro bereits angenommenem Meme - bleibt
+    unveraendert bestehen, komplett getrennter Code-Pfad.
+    - **Start:** `db.js: naechsterKettenStart()` - ein bereits angenommenes
+      ("verwendet") Meme mit vielen Herzen, eigenes Flag
+      `ketten_start_benutzt` (NICHT dasselbe wie `aehnliche_ausgeloest`,
+      damit sich beide Mechanismen nicht gegenseitig Kandidaten wegnehmen).
+    - **Pro Schritt** (`index.js: kettenSchrittAusfuehren`): Pin-Detailseite
+      oeffnen, `kettenMaxScrollsProSchritt` (Standard 1) Scroll-Schuebe,
+      alle gesammelten "aehnlichen Pins" einsammeln. NUR die ersten
+      `kettenTopNProSchritt` (Standard 25, Nutzer-Vorgabe: Reihenfolge wie
+      Pinterest sie liefert, NICHT nach saves vorsortiert - saves nicht
+      zuverlaessig genug) werden ueberhaupt gespeichert/heruntergeladen -
+      begrenzt die Laufzeit (sonst wuerden bei 40-90 Pins/Schritt ALLE
+      einzeln an der (seit Punkt 5 wieder aktiven) Herz-Einzelabfrage
+      vorbeilaufen, mehrere Minuten pro Schritt). Diese N laufen durch
+      dieselbe `batchVerarbeiten()`-Pipeline wie jeder andere Fund (`ebene:
+      'kette'`, KEIN inline-Trigger fuer die alte Einzel-Aehnliche-Pins-
+      Logik, die greift nur bei `ebene==='haupt'`) - Herzzahl kommt dabei
+      automatisch aus `herzenSicherstellen()`, keine zusaetzliche eigene
+      Abfrage noetig. Naechster Hop: unter diesen N die meisten ECHTEN
+      Herzen, Kandidaten mit "meme" in Titel/Beschreibung bevorzugt
+      (kostenlos), ein in UNSERER DB schon als `status='ohne_text'`
+      bekannter Kandidat wird uebersprungen (naechstbester statt, ohne
+      vorhandenen Bilderkennungs-Stand wird normal gewaehlt, nicht
+      gewartet). Themen-Drift ist dabei erlaubt (keine Themen-Pruefung),
+      der bestehende Kinder-/NSFW-Filter (`vorfilterAnwenden`/Bilderkennung)
+      bleibt unveraendert aktiv fuer alle Kettenfunde.
+    - **Abbruch einer Kette:** `kettenMaxSchritteOhneErfolg` (Standard 3)
+      erfolglose Schritte in Folge ODER `kettenMaxSchritte` (Standard 15)
+      erreicht ODER kein Hop-Kandidat mehr gefunden - danach startet die
+      naechste Ketten-Einheit automatisch eine neue Kette. Kein verfuegbarer
+      Ketten-Start mehr (`naechsterKettenStart` liefert nichts) pausiert die
+      Kettensuche fuer den Rest DIESES Laufs (`kettenVerfuegbar=false`,
+      verhindert eine Endlosschleife ohne Fortschritt), normale Suche
+      uebernimmt das komplette Budget.
+    - **Budget-Aufteilung** (`index.js: naechsteQuelleFuerBudget`,
+      selbstausgleichend): vergleicht die HEUTE schon verbrauchten
+      Seitenaufrufe je Quelle (`db.js: tagesStatistikProQuelle`, bereits
+      vorhandene Daten aus `laeufe`) gegen `budgetAnteilKette` (Standard
+      0.5) - waehlt die Quelle, deren bisheriger Anteil darunter liegt.
+      Entscheidung bei JEDER Einheit neu (ein Suchbegriff ODER ein
+      Kettenschritt), nicht nur einmal pro Lauf. `kettensucheAktiv=false`
+      schaltet die Kette komplett ab (nur normale Suche, wie vorher).
+    - **Wiederholung statt "von vorne beginnen"** (ersetzt das
+      Verhalten aus Feste Regel 21 oben):
+      `suchbegriffWiederholungsTageAktiv` (Standard true) - ein Suchbegriff
+      wird fruehestens nach `suchbegriffWiederholungsTage` (Standard 3)
+      Tagen wieder gesucht. Deaktiviert: alte "von vorne, sobald die Liste
+      durch ist"-Logik (bleibt dafuer unveraendert im Code,
+      `naechsteBegriffeNachAlter()` selbst ist unangetastet - die Filterung
+      passiert in der NEUEN `naechsteBegriffeNachAlterMitSchwachZuletzt()`,
+      die jetzt zusaetzlich `live` als Parameter bekommt).
+    - **Herz-Einzelabfrage wieder auf `true`** (war seit demselben Tag kurz
+      `false`, siehe Feste Regel 21) - die Kettensuche braucht echte
+      Herzzahlen, kostet laut Aufschluesselung ohnehin kein Seitenaufruf-
+      Budget (nur Wartezeit, durch die Top-N-Begrenzung oben eingedaemmt).
+    - **Statistik pro Tag/Quelle** (`GET /api/kettenstatistik`,
+      `db.js: tagesStatistikProQuelle`, Oberflaeche unter "Erweitert"):
+      Seitenaufrufe, Pins in der Durchsicht/zugeordnet/abgelehnt,
+      "Zugeordnet/Seitenaufruf" je Tag+Quelle - fuer den Vergleich nach ein
+      paar Tagen Suche vs. Kette. Erste echte Zahlen (Lesezugriff, vor dem
+      Bauen geprueft): 22.11. "aehnliche" lag bei 13/10=1.3 Zugeordnet pro
+      Seitenaufruf, "suche" nur bei 4/103=0.04 - bestaetigt die Grundidee.
+    - Getestet: Budget-Auswahl/Wiederholungstage-Filter/Hop-Kandidaten-
+      Auswahl als portierte Kopien gegen synthetische Faelle (inkl. einer
+      Kopie von `pins.db` fuer die Kandidaten-Auswahl: schon "ohne_text"
+      bekannter Kandidat trotz meister Herzen korrekt uebersprungen, "meme"
+      im Titel korrekt bevorzugt). `naechsterKettenStart`/
+      `tagesStatistikProQuelle` live gegen die echten (unveraenderten)
+      Daten geprueft. Der eigentliche Pinterest-Teil (Schritt 1) lief echt,
+      Rest aus Zeit-/Budgetgruenden nur isoliert getestet - der echte
+      Live-Test ist der naechste Tageslauf.
 
 ## Weboberflaeche (`public/index.html`)
 

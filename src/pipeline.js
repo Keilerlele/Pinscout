@@ -171,21 +171,31 @@ async function herzenSicherstellen(page, conn, kandidaten, einstellungen, log, p
   let herzenDirektAusQuelle = 0;
   let herzenNachgeholt = 0;
   let weiterhinKeineHerzen = 0;
+  // Auftrag 2026-11-22: herzenEinzelabfrageAktiv=false (neuer Default) -
+  // kostet zwar kein Seitenaufruf-Budget (reiner page.evaluate+fetch), aber
+  // durch die feste Drosselung (max. 1 alle ~3-4.5s) massive Wartezeit bei
+  // vielen Pins ohne Herzzahl aus der Quelle. Uebersprungen statt abgefragt -
+  // eigener Zaehler fuer den Log, getrennt von "trotz Versuch erfolglos".
+  let herzenUebersprungen = 0;
 
   for (const pin of kandidaten) {
     pruefeAbbruchFn?.(); // Punkt 3: diese Schleife kann pro Pin mehrere Sekunden dauern (Einzelabfrage-Drosselung)
     let herzen = pin.herzen;
     if (herzen == null) {
-      const reactionCounts = await herzenAbfragen(page, pin.pin_id, log, conn, einstellungen);
-      // Drosselung gilt nur fuer tatsaechlich gestellte Einzelabfragen - Pins
-      // mit Herz-Zahl direkt aus der Quelle brauchen keine Wartezeit.
-      const wartezeit = zufaelligeWartezeit(
-        einstellungen.herzenAbfrageWartezeitMs,
-        einstellungen.herzenAbfrageWartezeitMs + einstellungen.herzenAbfrageZufallszuschlagMs
-      );
-      await warte(wartezeit);
-      herzen = reactionCounts && typeof reactionCounts['1'] === 'number' ? reactionCounts['1'] : null;
-      if (herzen != null) herzenNachgeholt++;
+      if (einstellungen.herzenEinzelabfrageAktiv) {
+        const reactionCounts = await herzenAbfragen(page, pin.pin_id, log, conn, einstellungen);
+        // Drosselung gilt nur fuer tatsaechlich gestellte Einzelabfragen - Pins
+        // mit Herz-Zahl direkt aus der Quelle brauchen keine Wartezeit.
+        const wartezeit = zufaelligeWartezeit(
+          einstellungen.herzenAbfrageWartezeitMs,
+          einstellungen.herzenAbfrageWartezeitMs + einstellungen.herzenAbfrageZufallszuschlagMs
+        );
+        await warte(wartezeit);
+        herzen = reactionCounts && typeof reactionCounts['1'] === 'number' ? reactionCounts['1'] : null;
+        if (herzen != null) herzenNachgeholt++;
+      } else {
+        herzenUebersprungen++;
+      }
     } else {
       herzenDirektAusQuelle++;
     }
@@ -202,6 +212,7 @@ async function herzenSicherstellen(page, conn, kandidaten, einstellungen, log, p
 
   log(
     `[herzen] ${kandidaten.length} geprueft (${herzenDirektAusQuelle}x direkt aus der Quelle, ${herzenNachgeholt}x per Einzelabfrage nachgeholt, ` +
+    `${herzenUebersprungen}x Einzelabfrage uebersprungen (Schalter aus), ` +
     `${weiterhinKeineHerzen}x weiterhin keine Herzen ermittelbar - werden trotzdem durchgelassen und markiert).`
   );
   return mitHerzen;

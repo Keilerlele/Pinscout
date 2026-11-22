@@ -195,6 +195,19 @@
       <div style="margin-bottom:8px">
         <label>Max. Seitenaufrufe/Tag (alle Lauf-Arten zusammen): <input type="number" id="st_max_seitenaufrufe" min="1" max="5000" style="width:70px"></label>
       </div>
+      <label class="st-toggle" style="margin-bottom:8px"><input type="checkbox" id="st_herzen_einzelabfrage"> Herz-Einzelabfrage für Pins ohne Herzzahl aus der Quelle (kostet kein Seitenaufruf-Budget, aber durch feste Drosselung oft mehrere Minuten Wartezeit; ohne Abfrage werden solche Pins sofort als "keine Herzen" markiert und laufen normal durch)</label>
+      <div class="st-dim" style="margin:8px 0;border-top:1px solid var(--line);padding-top:8px">
+        <label class="st-toggle"><input type="checkbox" id="st_kettensuche"> Kettensuche (Pin → ähnliche Pins → nächster Pin, siehe CLAUDE.md)</label><br>
+        <label>Ziel-Anteil Kette am Tagesbudget: <input type="number" id="st_budget_kette" min="0" max="1" step="0.05" style="width:60px"></label>
+        · <label>Scrolls/Schritt: <input type="number" id="st_ketten_scrolls" min="0" max="5" style="width:50px"></label>
+        · <label>Top-N/Schritt: <input type="number" id="st_ketten_topn" min="1" max="200" style="width:60px"></label><br>
+        · <label>Abbruch nach X erfolglosen Schritten: <input type="number" id="st_ketten_ohneerfolg" min="1" max="50" style="width:50px"></label>
+        · <label>Max. Schritte/Kette: <input type="number" id="st_ketten_maxschritte" min="1" max="200" style="width:50px"></label>
+      </div>
+      <div class="st-dim" style="margin:8px 0;border-top:1px solid var(--line);padding-top:8px">
+        <label class="st-toggle"><input type="checkbox" id="st_wiederholung_aktiv"> Suchbegriff frühestens wieder nach X Tagen (statt sofort von vorn, wenn die Liste durch ist)</label>
+        <input type="number" id="st_wiederholung_tage" min="1" max="60" style="width:50px"> Tage
+      </div>
       <div id="st_kein_suchstoff" class="st-dim" style="display:none;color:var(--coral);margin-bottom:8px">⚠ Warteschlange und Suchbegriff-Liste sind beide leer - der Sammler hat nichts zu tun. Erst einen Begriff eintragen.</div>
       <button id="st_jetzt_btn" class="st-btn-klein">▶ Jetzt suchen</button>
       <button id="st_abbrechen_btn" class="st-btn-klein st-btn-stop">⏹ Aktuellen Lauf abbrechen</button>
@@ -244,6 +257,10 @@
         <div class="st-block st-block-voll">
           <h3>Abgeschlossene Läufe <span class="st-dim">(letzte 20, Verlauf der Warteschlange/Liste)</span></h3>
           <div id="st_laeufe" class="st-dim">Lade...</div>
+        </div>
+        <div class="st-block st-block-voll">
+          <h3>Statistik pro Tag/Quelle <span class="st-dim">(Auftrag 2026-11-22: Suche vs. Kette vergleichen)</span></h3>
+          <div id="st_kettenstatistik" class="st-dim">Lade...</div>
         </div>
       </div>
     </div>
@@ -367,6 +384,7 @@ function laufArtText(lauf) {
   if (lauf.quelle === 'suche') return `Suchbegriff „${lauf.suchbegriff}" (${lauf.sprache}${lauf.thema ? ', ' + lauf.thema : ''})`;
   if (lauf.quelle === 'startseite') return 'Startseite';
   if (lauf.quelle === 'aehnliche') return `Ähnliche Pins (Ursprung: ${lauf.ursprung_beschreibung || '?'})`;
+  if (lauf.quelle === 'kette') return 'Kettensuche';
   return lauf.quelle;
 }
 
@@ -421,8 +439,9 @@ async function kopfLaden() {
     : null;
   document.getElementById('heutezeile').innerHTML = `
     <span>Heute: <b>${heute.neueFunde ?? '?'}</b> neue Funde · <b>${heute.zugeordnet ?? '?'}</b> zugeordnet</span>
-    ${limitRest != null ? `<span>Seitenaufrufe-Tageslimit: <b>${limitRest}</b> von ${d.sammlerMaxSeitenaufrufeProTag} übrig</span>` : ''}
+    ${limitRest === 0 ? `<span class="warnteil">⛔ Seitenaufruf-Tageslimit erreicht (${d.seitenaufrufeHeute}/${d.sammlerMaxSeitenaufrufeProTag}) - weiter ab morgen</span>` : (limitRest != null ? `<span>Seitenaufrufe-Tageslimit: <b>${limitRest}</b> von ${d.sammlerMaxSeitenaufrufeProTag} übrig</span>` : '')}
     ${d.pinterestSperre && d.pinterestSperre.gesperrt ? `<span class="warnteil">⛔ Pinterest gesperrt (noch ${d.pinterestSperre.verbleibendMinuten} Min.)</span>` : '<span>✓ Pinterest-Zugriff frei</span>'}
+    ${d.suchbegriffListeLeer ? `<span class="warnteil">⚠ Suchbegriff-Liste ist leer (keine aktiven Begriffe)</span>` : ''}
     ${d.statistiken && d.statistiken.sprachePruefen ? `<span class="warnteil">🌐 ${d.statistiken.sprachePruefen} Sprache prüfen</span>` : ''}
     ${d.statistiken && d.statistiken.herzenZuWenig ? `<span>${d.statistiken.herzenZuWenig} unter Mindest-Herzen ausgeblendet</span>` : ''}
   `;
@@ -1216,7 +1235,7 @@ function steuerungKlappenInit() {
     const jetztOffen = erwInhalt.style.display === 'none';
     erwInhalt.style.display = jetztOffen ? 'grid' : 'none';
     document.getElementById('st_erw_pfeil').textContent = jetztOffen ? '▾' : '▸';
-    if (jetztOffen) { warteschlangeLaden(); begriffeLaden(); laeufeLaden(); ohneTextLaden(); }
+    if (jetztOffen) { warteschlangeLaden(); begriffeLaden(); laeufeLaden(); ohneTextLaden(); kettenstatistikLaden(); }
   });
 }
 
@@ -1307,6 +1326,31 @@ async function laeufeLaden() {
         <td>${l.angenommen_anzahl}</td>
         <td>${statusText[l.status] || l.status}</td>
         <td>${l.beendet_grund ? (grundText[l.beendet_grund] || l.beendet_grund) : ''}</td>
+      </tr>`).join('')}
+  </table></div>`;
+}
+
+// Auftrag 2026-11-22 (Punkt 6): "zugeordnete Memes pro Seitenaufruf" soll
+// nach ein paar Tagen zeigen, ob Suche oder Kette effizienter ist - Zahlen
+// kommen direkt aus laeufe/pins (db.js: tagesStatistikProQuelle).
+async function kettenstatistikLaden() {
+  const r = await fetch('/api/kettenstatistik');
+  const d = await r.json();
+  const host = document.getElementById('st_kettenstatistik');
+  if (!d.tage || !d.tage.length) { host.innerHTML = '<span class="st-dim">(noch keine Daten)</span>'; return; }
+  host.innerHTML = `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px">
+    <tr style="color:var(--dim);text-align:left">
+      <th style="padding:3px 6px">Tag</th><th>Quelle</th><th>Seitenaufrufe</th><th>In Durchsicht</th><th>Zugeordnet</th><th>Abgelehnt</th><th>Zugeordnet/Seitenaufruf</th>
+    </tr>
+    ${d.tage.map((t) => `
+      <tr style="border-top:1px solid var(--line)">
+        <td style="padding:3px 6px">${t.tag}</td>
+        <td>${t.quelle === 'kette' ? 'Kette' : t.quelle === 'suche' ? 'Suche' : t.quelle === 'aehnliche' ? 'Ähnliche' : t.quelle}</td>
+        <td>${t.seitenaufrufe}</td>
+        <td>${t.durchsicht}</td>
+        <td>${t.zugeordnet}</td>
+        <td>${t.abgelehnt}</td>
+        <td>${t.seitenaufrufe ? (t.zugeordnet / t.seitenaufrufe).toFixed(3) : '-'}</td>
       </tr>`).join('')}
   </table></div>`;
 }
@@ -1445,9 +1489,49 @@ async function einstellungenLaden() {
   document.getElementById('st_automatik').checked = d.automatikBetrieb;
   document.getElementById('st_ziel_angenommen').value = d.zielAngenommenProTag;
   document.getElementById('st_max_seitenaufrufe').value = d.sammlerMaxSeitenaufrufeProTag;
+  document.getElementById('st_herzen_einzelabfrage').checked = d.herzenEinzelabfrageAktiv;
+  document.getElementById('st_kettensuche').checked = d.kettensucheAktiv;
+  document.getElementById('st_budget_kette').value = d.budgetAnteilKette;
+  document.getElementById('st_ketten_scrolls').value = d.kettenMaxScrollsProSchritt;
+  document.getElementById('st_ketten_topn').value = d.kettenTopNProSchritt;
+  document.getElementById('st_ketten_ohneerfolg').value = d.kettenMaxSchritteOhneErfolg;
+  document.getElementById('st_ketten_maxschritte').value = d.kettenMaxSchritte;
+  document.getElementById('st_wiederholung_aktiv').checked = d.suchbegriffWiederholungsTageAktiv;
+  document.getElementById('st_wiederholung_tage').value = d.suchbegriffWiederholungsTage;
 }
 document.getElementById('st_automatik').addEventListener('change', (e) => {
   apiPost('/api/einstellungen', { automatikBetrieb: e.target.checked }).then(() => { toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}); kopfLaden(); });
+});
+// Auftrag 2026-11-22 (Punkt 5)
+document.getElementById('st_herzen_einzelabfrage').addEventListener('change', (e) => {
+  apiPost('/api/einstellungen', { herzenEinzelabfrageAktiv: e.target.checked }).then(() => toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}));
+});
+// Auftrag 2026-11-22 (Kettensuche)
+document.getElementById('st_kettensuche').addEventListener('change', (e) => {
+  apiPost('/api/einstellungen', { kettensucheAktiv: e.target.checked }).then(() => toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}));
+});
+document.getElementById('st_budget_kette').addEventListener('change', (e) => {
+  const wert = parseFloat(e.target.value);
+  if (!Number.isFinite(wert) || wert < 0 || wert > 1) return;
+  apiPost('/api/einstellungen', { budgetAnteilKette: wert }).then(() => toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}));
+});
+document.getElementById('st_ketten_scrolls').addEventListener('change', (e) => {
+  apiPost('/api/einstellungen', { kettenMaxScrollsProSchritt: parseInt(e.target.value, 10) }).then(() => toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}));
+});
+document.getElementById('st_ketten_topn').addEventListener('change', (e) => {
+  apiPost('/api/einstellungen', { kettenTopNProSchritt: parseInt(e.target.value, 10) }).then(() => toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}));
+});
+document.getElementById('st_ketten_ohneerfolg').addEventListener('change', (e) => {
+  apiPost('/api/einstellungen', { kettenMaxSchritteOhneErfolg: parseInt(e.target.value, 10) }).then(() => toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}));
+});
+document.getElementById('st_ketten_maxschritte').addEventListener('change', (e) => {
+  apiPost('/api/einstellungen', { kettenMaxSchritte: parseInt(e.target.value, 10) }).then(() => toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}));
+});
+document.getElementById('st_wiederholung_aktiv').addEventListener('change', (e) => {
+  apiPost('/api/einstellungen', { suchbegriffWiederholungsTageAktiv: e.target.checked }).then(() => toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}));
+});
+document.getElementById('st_wiederholung_tage').addEventListener('change', (e) => {
+  apiPost('/api/einstellungen', { suchbegriffWiederholungsTage: parseInt(e.target.value, 10) }).then(() => toastZeigen('Gespeichert ✓ - wirkt sofort', () => {}));
 });
 // Auftrag 2026-11-17: Tagesziel/Seitenaufruf-Obergrenze editierbar, wirkt
 // dank Schritt 5 (2026-11-16, live Einstellungen lesen) ohne Neustart.

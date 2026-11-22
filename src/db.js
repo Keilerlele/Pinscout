@@ -176,6 +176,12 @@ function migrationenAnwenden(db) {
     // endbewertungDurchfuehren) ueberspringen ihre Schwelle, wenn dieses
     // Flag gesetzt ist. herzen bleibt NULL (ehrlich "unbekannt", nicht 0).
     ['keine_herzen', 'INTEGER DEFAULT 0'],
+    // Auftrag 2026-11-22 (Kettensuche): wie aehnliche_ausgeloest oben, aber
+    // fuer die NEUE Kettensuche (quelle='kette') - eigenes, separates Flag
+    // statt aehnliche_ausgeloest mitzubenutzen, damit sich beide Mechanismen
+    // (bestehende Einzel-"Aehnliche Pins" vs. neue Mehrfach-Hop-Kette) nicht
+    // gegenseitig Kandidaten wegnehmen.
+    ['ketten_start_benutzt', 'INTEGER DEFAULT 0'],
   ];
   for (const [name, typ] of neueSpalten) {
     if (!vorhandeneSpalten.includes(name)) {
@@ -816,6 +822,54 @@ function aehnlicheAusgeloestSetzen(db, pinId) {
   db.prepare('UPDATE pins SET aehnliche_ausgeloest = 1 WHERE pin_id = ?').run(pinId);
 }
 
+// Auftrag 2026-11-22 (Kettensuche): Start einer neuen Kette - ein bereits
+// angenommenes ("verwendet") Meme mit vielen Herzen, das noch nicht als
+// Ketten-Start diente. Eigenes Flag (ketten_start_benutzt, siehe Migration
+// oben), damit sich das NICHT mit der bestehenden "Aehnliche Pins"-Logik
+// (aehnliche_ausgeloest) in die Quere kommt - beide koennen denselben Pin
+// unabhaengig voneinander nutzen.
+function naechsterKettenStart(db) {
+  return db.prepare(`
+    SELECT pin_id, suchbegriff, herzen FROM pins
+    WHERE verwendet = 1 AND ketten_start_benutzt = 0 AND herzen IS NOT NULL
+    ORDER BY herzen DESC LIMIT 1
+  `).get();
+}
+function kettenStartBenutztSetzen(db, pinId) {
+  db.prepare('UPDATE pins SET ketten_start_benutzt = 1 WHERE pin_id = ?').run(pinId);
+}
+
+// Auftrag 2026-11-22 (Punkt 6, Statistik): pro Kalendertag + Quelle ('suche'/
+// 'kette'/'aehnliche') - verbrauchte Seitenaufrufe aus laeufe, plus aus pins
+// (ueber lauf_id verknuepft) wie viele insgesamt in der Durchsicht landeten
+// (jemals status='angenommen' erreicht, auch wenn seitdem entschieden),
+// davon zugeordnet (verwendet=1) bzw. abgelehnt (aussortiert=1).
+function tagesStatistikProQuelle(db) {
+  const seitenaufrufeZeilen = db.prepare(`
+    SELECT substr(gestartet_am, 1, 10) as tag, quelle, SUM(COALESCE(seitenaufrufe_verbraucht, 0)) as seitenaufrufe
+    FROM laeufe WHERE gestartet_am IS NOT NULL GROUP BY tag, quelle
+  `).all();
+  const pinsZeilen = db.prepare(`
+    SELECT substr(l.gestartet_am, 1, 10) as tag, l.quelle,
+      SUM(CASE WHEN p.status IN ('angenommen','verwendet','schon_verwendet','aussortiert') THEN 1 ELSE 0 END) as durchsicht,
+      SUM(CASE WHEN p.verwendet = 1 THEN 1 ELSE 0 END) as zugeordnet,
+      SUM(CASE WHEN p.aussortiert = 1 THEN 1 ELSE 0 END) as abgelehnt
+    FROM pins p JOIN laeufe l ON p.lauf_id = l.lauf_id
+    WHERE l.gestartet_am IS NOT NULL GROUP BY tag, l.quelle
+  `).all();
+  const key = (tag, quelle) => `${tag}|${quelle}`;
+  const ergebnis = {};
+  for (const r of seitenaufrufeZeilen) {
+    ergebnis[key(r.tag, r.quelle)] = { tag: r.tag, quelle: r.quelle, seitenaufrufe: r.seitenaufrufe, durchsicht: 0, zugeordnet: 0, abgelehnt: 0 };
+  }
+  for (const r of pinsZeilen) {
+    const k = key(r.tag, r.quelle);
+    if (!ergebnis[k]) ergebnis[k] = { tag: r.tag, quelle: r.quelle, seitenaufrufe: 0, durchsicht: 0, zugeordnet: 0, abgelehnt: 0 };
+    ergebnis[k].durchsicht = r.durchsicht; ergebnis[k].zugeordnet = r.zugeordnet; ergebnis[k].abgelehnt = r.abgelehnt;
+  }
+  return Object.values(ergebnis).sort((a, b) => (a.tag < b.tag ? 1 : a.tag > b.tag ? -1 : a.quelle.localeCompare(b.quelle)));
+}
+
 // ============================================================
 // Schritt 2 - Bilderkennung (Teil 1) + Endbewertung (Teil 3/4)
 // ============================================================
@@ -1210,6 +1264,9 @@ module.exports = {
   begriffeFehlerAlle,
   naechsterZugeordneterFuerAehnliche,
   aehnlicheAusgeloestSetzen,
+  naechsterKettenStart,
+  kettenStartBenutztSetzen,
+  tagesStatistikProQuelle,
   statusSetzen,
   herzenUndPunkteSetzen,
   keineHerzenSetzen,
