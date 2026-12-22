@@ -42,6 +42,80 @@ Alle drei teilen sich `pins.db` (SQLite, WAL-Modus + busy_timeout, siehe
 `src/db.js`) - kein gemeinsamer Prozessspeicher, Kommunikation nur ueber die
 DB (z.B. Abbruch-Wunsch, Warteschlange).
 
+## GitHub-Anbindung
+
+Dieses Repo ist mit dem privaten GitHub-Repo `Keilerlele/Pinscout` verbunden
+(Remote `origin`, SSH via Deploy-Key `/root/.ssh/pinscout_deploy`, Host-Alias
+`github-pinscout` in `/root/.ssh/config` - NICHT der Memetool-Deploy-Key).
+Eingerichtet und per Test-Commit bestaetigt am 2026-12-22, nach exakt
+demselben Muster wie beim Memetool (siehe dort `CLAUDE.md`
+"GitHub-Anbindung" fuer den Grundgedanken).
+
+**Regel: Wird direkt auf diesem Server etwas an Code/Konfiguration
+geaendert (egal ob durch eine Claude-Code-Sitzung oder von Hand), sofort
+committen UND nach GitHub pushen.** Server-Stand und GitHub-Stand duerfen
+nie laenger als eine Sitzung auseinanderlaufen - sonst greift das
+automatische Uebernehmen (naechster Absatz) nicht mehr sauber.
+
+Umgekehrt zieht `/root/pinscout-autodeploy.sh` per Cron (jede Minute)
+automatisch nach: ist `origin/main` neuer als der lokale Stand UND gibt es
+KEINE lokalen Aenderungen (inkl. untrackter Dateien - `git status
+--porcelain` zaehlt beides!), wird per `git pull --ff-only` aktualisiert.
+Gibt es lokale Aenderungen oder ist kein Fast-Forward moeglich, wird NICHTS
+ueberschrieben, nur eine Warnung nach `/root/pinscout-deploy.log`
+geschrieben. **Deshalb duerfen keine dauerhaft untrackten, aber nicht
+gitignoreten Dateien im Arbeitsverzeichnis liegen bleiben** (live erlebt:
+zwei absichtlich noch nicht freigegebene Diagnose-Skripte haben das erste
+automatische Pull komplett blockiert, bis sie in `.gitignore` aufgenommen
+wurden) - ein neues "spaeter committen"-File gehoert entweder zuegig
+committet oder in `.gitignore`.
+
+Nach einem erfolgreichen Pull startet das Skript genau die pm2-Prozesse neu,
+deren Code sich tatsaechlich geaendert hat (per `require()` geladene
+Dateien, transitiv):
+- **`pinscout`** (`index.js`): `config/einstellungen.json` + `src/{ablage,
+  bild,browser,cookies,db,lernen,logger,mitschnitt,pipeline,quellen}.js`.
+- **`pinscout-vision`** (`vision.js`): `config/{einstellungen,
+  rang_punkte}.json` + `src/{ablage,db,endbewertung,klassifizierung,lernen,
+  logger,sprache}.js`.
+- **`pinscout-web`** (`web.js`): `config/{einstellungen,rang_punkte}.json`
+  + `src/{ablage,board,browser,cookies,db,endbewertung,klassifizierung,
+  lernen,logger,memecutterTunnel,quellen}.js`.
+
+`config/begriffe.json` und `public/index.html` loesen NIE einen Neustart
+aus (beide werden live von der Platte gelesen/ausgeliefert, siehe
+"Config-Dateien" oben bzw. "Weboberflaeche" unten) - genau wie beim
+Memetool fuer `public/*.html`. Aendert sich `package.json`/
+`package-lock.json`, laeuft vorher `npm install --omit=dev`, und ALLE drei
+Prozesse gelten dann als betroffen (gemeinsames `node_modules/`).
+
+**Ein laufender Sammel-Durchlauf wird durch einen faelligen
+`pinscout`-Neustart NICHT abgebrochen:** das Skript prueft vorher
+`pins.db: laeufe.status='laeuft'` (dieselbe Spalte wie `src/db.js:
+laufAktuell()`), aber zusaetzlich mit einem 2-Stunden-Alters-Schwellwert
+auf `gestartet_am` - siehe naechster Absatz, warum das noetig ist. Ist ein
+echter, junger Durchlauf aktiv, wird der Neustart verschoben
+(Marker-Datei `/root/pinscout-restart-pending`) und beim naechsten
+Cron-Tick nachgeholt, sobald der Durchlauf fertig ist (ohne erneuten
+Logeintrag pro Minute Wartezeit - nur beim Verschieben und beim
+Nachholen). `pinscout-vision`/`pinscout-web` werden ohne diese Pruefung
+sofort neu gestartet (kein vergleichbares "laufender Durchlauf"-Risiko).
+
+**Live entdeckter, bestehender App-Bug (2026-12-22, beim Bau dieser
+Pruefung aufgefallen, NICHT behoben - ausserhalb dieses Auftrags):** 28
+Zeilen in `laeufe` standen zum Pruefzeitpunkt dauerhaft auf
+`status='laeuft'` (die aelteste seit 2026-11-24), weil ein bestimmter
+Fehlschlagpfad (u.a. `quelle='kette'`) die Zeile nie auf `'fehler'`
+umsetzt. Ein reiner Status-Check ohne Alters-Schwelle (wie `laufAktuell()`
+ihn selbst macht - fuer die reine Anzeige im Kopfbereich unkritisch, blockiert
+dort nichts) haette den `pinscout`-Neustart dadurch auf unbestimmte Zeit
+verschoben. Zusaetzlich: am 2026-12-22 sind die Pinterest-Login-Cookies
+abgelaufen (`pinscout-error.log`: "Pinterest hat auf die Anmeldeseite
+umgeleitet") - der Sammler kann sich aktuell gar nicht mehr anmelden, bis
+`cookies.json` per Chrome-Erweiterung "Cookie-Editor" neu exportiert und
+hochgeladen wird (siehe "Login" unten). Beides nur gemeldet, nicht
+behoben.
+
 ## Login
 
 Kein automatisiertes Passwort-Login. `cookies.json` (gitignored, echte
@@ -1065,6 +1139,15 @@ aufklappt und ins Blickfeld scrollt.
 
 ## Offene Punkte
 
+- **2026-12-22: Pinterest-Login-Cookies abgelaufen + 28 Karteileichen in
+  `laeufe` mit `status='laeuft'` seit 2026-11-24.** Beim Einrichten der
+  GitHub-Anbindung (siehe dort) entdeckt, nicht behoben. Cookies muessen
+  neu exportiert/hochgeladen werden (siehe "Login"); die Karteileichen
+  entstehen offenbar reproduzierbar, sobald der allererste `quelle='kette'`-
+  Versuch des Tages fehlschlaegt - die Zeile wird dann nie auf `'fehler'`
+  umgesetzt. `laufAktuell()` (fuer die Kopf-Anzeige) ist davon unkritisch
+  betroffen (zeigt im Zweifel einen lange "laufenden" Eintrag). Ursache im
+  Fehlerpfad von `index.js`/`quelle='kette'` noch nicht gesucht.
 - **2026-10-13 (spaeter am Tag): Punkt 4+5 (Filterleiste/Themen-Casing +
   allgemeine Schleifenwaechter) - ABGESCHLOSSEN, siehe "Feste Regeln"
   #11/#12.**
