@@ -530,6 +530,7 @@ function aktivzeileRendern(d) {
 }
 setInterval(() => { if (KOPF_AKTIV) kopfLaden().catch(() => {}); }, 5000);
 
+let VONDIR_NACHGELADEN = null;
 async function kopfLaden() {
   const r = await fetch('/api/kopf');
   const d = await r.json();
@@ -565,6 +566,14 @@ async function kopfLaden() {
   // Filter "📌 Von dir" (Auftrag 2026-12-16): Zaehler im Themen-Dropdown wie
   // die Themen-Zaehler oben per Polling aktuell halten.
   document.getElementById('f_thema_vondir').textContent = `📌 Von dir (${d.vonDirOffen ?? 0})`;
+  // Liste leer gearbeitet, aber es gibt noch (oder inzwischen neue) eigene
+  // Memes: Raster von selbst neu laden statt "Keine Memes gefunden" (2026-12-22).
+  // Pro Zaehlerstand nur ein Versuch, sonst liefe es alle 15 s erneut.
+  if (aktuelleFilter().thema !== '__vondir__' || ST.memes.length) VONDIR_NACHGELADEN = null;
+  else if (d.vonDirOffen > 0 && !ST.laedt && !DG.aktiv && !LB.offen && VONDIR_NACHGELADEN !== d.vonDirOffen) {
+    VONDIR_NACHGELADEN = d.vonDirOffen;
+    rasterZuruecksetzenUndLaden();
+  }
   // Punkt 4: "Sprache pruefen"-Chip in der Filterleiste - nur sichtbar, wenn
   // es ueberhaupt betroffene Memes gibt. Nur sichtbar/Text aendern, den
   // "aktiv"-Zustand (= Filter an) dabei NICHT anfassen.

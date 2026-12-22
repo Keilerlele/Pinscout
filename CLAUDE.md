@@ -1200,6 +1200,14 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     - "Von dir (32)", aber nur 8 Kacheln: `memesBedingungenBauen()` wandte
       die Mindest-Herzen-Grenze auch auf Board-Pins an, sobald sie eine
       Herzzahl hatten (seit #33 moeglich). Jetzt `quelle = 'board' OR ...`.
+    - Nachtrag (selber Abend, "Von dir (27)" bei leerer Liste): der Zaehler
+      nutzt jetzt dieselbe Bedingung wie die Liste (`memesAnzahl()`), und
+      `kopfLaden()` laedt das Raster von selbst neu, wenn es bei "Von dir"
+      leer ist, der Zaehler aber > 0 (`VONDIR_NACHGELADEN`).
+    - **Offen:** die Oberflaeche schreibt `config/begriffe.json` und
+      `config/einstellungen.json` (beide versioniert). Jede Aenderung dort
+      ist eine lokale Aenderung und blockiert das automatische GitHub-Pull,
+      bis sie committet ist.
 
 ## Weboberflaeche (`public/index.html`)
 

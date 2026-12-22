@@ -1336,11 +1336,10 @@ function aktuellerLauf(db) {
 // themenZaehler oben) - dieselben Bedingungen wie der feste "nurUnbenutzt"-
 // Normalfall in memesBedingungenBauen, nur zusaetzlich auf quelle='board'
 // eingeschraenkt statt auf ein echtes Thema.
-function vonDirOffenAnzahl(db) {
-  return db.prepare(`
-    SELECT COUNT(*) as n FROM pins
-    WHERE status = 'angenommen' AND aussortiert = 0 AND verwendet = 0 AND schon_verwendet = 0 AND quelle = 'board'
-  `).get().n;
+// 2026-12-22: exakt dieselbe Bedingung wie die Liste (memesAnzahl), damit
+// Zaehler und Kacheln nie wieder auseinanderlaufen koennen.
+function vonDirOffenAnzahl(db, grenzen) {
+  return memesAnzahl(db, { filter: { nurUnbenutzt: true, quelle: 'board' }, grenzen });
 }
 
 // Distinkte Werte fuer die Filter-Dropdowns, ueber den kompletten
