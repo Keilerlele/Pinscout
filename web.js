@@ -172,6 +172,7 @@ app.get('/api/kopf', (req, res) => {
     // dass der Sammler angehalten hat (kein automatischer Neustart-Versuch).
     waechter: dbMod.waechterStatus(conn),
     seitenaufrufeHeute: dbMod.seitenaufrufeHeute(conn),
+    boardReserveOffen: dbMod.boardReserveOffen(conn, einstAktuell),
     sammlerMaxSeitenaufrufeProTag: einstAktuell.sammlerMaxSeitenaufrufeProTag,
     statistiken: dbMod.kopfstatistiken(conn, herzenGrenzen()),
     heute: dbMod.heuteStatistiken(conn),
@@ -652,7 +653,7 @@ app.post('/api/meme/:id/stern', async (req, res) => {
     // auf der merken()/entfernen() per page.evaluate(fetch(...)) arbeiten.
     const geoeffnet = await browserStarten();
     browser = geoeffnet.browser;
-    await geheZuUndPruefen(geoeffnet.page, pinDetailUrl(pinId), { conn, einstellungen: einstellungenLesen() });
+    await geheZuUndPruefen(geoeffnet.page, pinDetailUrl(pinId), { conn, einstellungen: { ...einstellungenLesen(), zugriffFuer: 'nutzer' } });
     if (wert) await merken(geoeffnet.page, pinId, einstellungen);
     else await entfernen(geoeffnet.page, pinId, einstellungen);
     dbMod.memeSternSetzen(conn, pinId, wert);

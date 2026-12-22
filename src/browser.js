@@ -92,6 +92,16 @@ async function seiteNachLadenPruefen(page, response, url) {
 let letzterSeitenaufrufMs = 0;
 const MINDESTABSTAND_MS_DEFAULT = 8000;
 
+// Board-Reserve (2026-12-23): die Suche darf nur bis Tageslimit minus noch
+// offene Board-Reserve gehen. Board-Import ('board') und Stern-Knopf
+// ('nutzer') duerfen das volle Tageslimit nutzen - das harte Limit selbst
+// gilt weiter fuer alle.
+function tageslimitFuer(conn, einstellungen) {
+  const max = einstellungen?.sammlerMaxSeitenaufrufeProTag ?? 300;
+  if (einstellungen?.zugriffFuer) return max;
+  return max - dbMod.boardReserveOffen(conn, einstellungen);
+}
+
 // Zentrale Stelle fuer JEDEN page.goto() im ganzen Projekt (Notbremse 2b-2d):
 // prueft VOR dem Aufruf eine evtl. aktive Sperre + das Tageslimit, haelt den
 // Mindestabstand ein, navigiert, und prueft DANACH auf Drosselung/Sperre.
@@ -111,7 +121,7 @@ async function geheZuUndPruefen(page, url, { conn, einstellungen, timeout } = {}
     // wurde (seitenaufrufZaehlen() erhoeht unbedingt), wodurch wiederholte,
     // sofort scheiternde Versuche den Zaehler immer weiter hochtrieben statt
     // ihn stehen zu lassen.
-    const maxProTag = einstellungen?.sammlerMaxSeitenaufrufeProTag ?? 300;
+    const maxProTag = tageslimitFuer(conn, einstellungen);
     const heutigerStand = dbMod.seitenaufrufeHeute(conn);
     if (heutigerStand >= maxProTag) {
       throw new TageslimitErreichtError(`Hartes Tageslimit fuer Seitenaufrufe erreicht (${heutigerStand}/${maxProTag}).`);
@@ -125,6 +135,7 @@ async function geheZuUndPruefen(page, url, { conn, einstellungen, timeout } = {}
   }
   letzterSeitenaufrufMs = Date.now();
 
+  if (conn && einstellungen?.zugriffFuer === 'board') dbMod.boardAufrufZaehlen(conn);
   if (conn) dbMod.seitenaufrufZaehlen(conn); // jetzt erst zaehlen, NACH der Vorab-Pruefung, direkt vor dem echten goto
 
   const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: timeout ?? 30000 });
@@ -139,11 +150,12 @@ function scrollSchrittZaehlen(conn, einstellungen) {
   if (!conn) return;
   // Auftrag 2026-11-22: gleiche Reihenfolge wie geheZuUndPruefen() oben -
   // erst pruefen (reiner Lesezugriff), dann erst zaehlen.
-  const maxProTag = einstellungen?.sammlerMaxSeitenaufrufeProTag ?? 300;
+  const maxProTag = tageslimitFuer(conn, einstellungen);
   const heutigerStand = dbMod.seitenaufrufeHeute(conn);
   if (heutigerStand >= maxProTag) {
     throw new TageslimitErreichtError(`Hartes Tageslimit fuer Seitenaufrufe/Scrolls erreicht (${heutigerStand}/${maxProTag}).`);
   }
+  if (einstellungen?.zugriffFuer === 'board') dbMod.boardAufrufZaehlen(conn);
   dbMod.seitenaufrufZaehlen(conn);
 }
 

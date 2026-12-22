@@ -1221,6 +1221,18 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     Die Neustart-Liste in `/root/pinscout-autodeploy.sh` muss
     `src/konfig.js` fuer alle drei Prozesse kennen.
 
+37. **Board-Reserve im Tageslimit (2026-12-23, Nutzer-Vorgabe).** Die Suche
+    stoppt bei `sammlerMaxSeitenaufrufeProTag` minus
+    `db.boardReserveOffen()`: 41 (`boardMaxScrolls` + 1), solange komplettes
+    Lesen des Boards ansteht, sonst `boardReserveKurz` (10), abzueglich der
+    heutigen Board-Aufrufe (`board_aufrufe_heute`), hoechstens das halbe
+    Tageslimit. Board-Import (`zugriffFuer:'board'`) und Stern-Knopf
+    (`'nutzer'`) nutzen das volle Limit; das harte Limit gilt weiter fuer
+    alle (`browser.js: tageslimitFuer()`). Erreicht der Board-Import mitten
+    im Lesen das Limit, bleiben die gelesenen Pins erhalten und komplettes
+    Lesen bleibt faellig. Ein schon beendeter Tageslauf startet nicht neu,
+    wenn die Reserve danach frei wird. Getestet mit Test-DB, nicht live.
+
 ## Weboberflaeche (`public/index.html`)
 
 Standard-Einstieg ist der **Durchgeh-Modus** (`durchgehenStarten()`, ein Pin

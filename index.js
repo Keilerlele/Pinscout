@@ -1108,8 +1108,8 @@ function boardPinsAusJson(json, boardPfad, ausBoardFeed) {
 async function boardMitBrowserLesen(conn, live, boardUrl, istSchonBekanntFn) {
   const boardPfad = boardPfadNormalisieren(boardUrl);
   const url = `https://de.pinterest.com${new URL(boardUrl).pathname}`;
-  const zuletztVoll = dbMod.boardVollGelesenAm(conn);
-  const vollLesen = !zuletztVoll || (Date.now() - new Date(zuletztVoll).getTime()) > (live.boardVollLesenTage ?? 7) * 86400000;
+  const vollLesen = dbMod.boardVollLesenFaellig(conn, live);
+  const boardEinst = { ...live, zugriffFuer: 'board' }; // darf die Board-Reserve nutzen (browser.js: tageslimitFuer)
   const maxScrolls = live.boardMaxScrolls ?? 40;
   const stoppNach = vollLesen ? 4 : (live.boardScrollsOhneNeues ?? 2);
   const gefunden = new Map(); // pin_id -> pin (normalisiert)
@@ -1133,7 +1133,7 @@ async function boardMitBrowserLesen(conn, live, boardUrl, istSchonBekanntFn) {
         if (json) for (const roh of boardPinsAusJson(json, boardPfad, u.includes('BoardFeedResource'))) aufnehmen(roh);
       } catch (_) { /* einzelne Antwort unlesbar - egal */ }
     });
-    await geheZuUndPruefen(page, url, { conn, einstellungen: live, timeout: 30000 });
+    await geheZuUndPruefen(page, url, { conn, einstellungen: boardEinst, timeout: 30000 });
     // Die ersten Pins stecken im HTML (Server-Rendering), nicht in einer XHR.
     const eingebettet = await page.evaluate(() => {
       const raus = [];
@@ -1147,18 +1147,25 @@ async function boardMitBrowserLesen(conn, live, boardUrl, istSchonBekanntFn) {
 
     let ohneNeues = 0;
     let ohneZuwachs = 0;
+    let limitErreicht = false;
     for (let i = 0; i < maxScrolls && ohneNeues < stoppNach && ohneZuwachs < 4; i++) {
       neueImLetztenSchritt = 0;
       const vorher = gefunden.size;
-      scrollSchrittZaehlen(conn, live);
+      try {
+        scrollSchrittZaehlen(conn, boardEinst);
+      } catch (e) {
+        if (!(e instanceof TageslimitErreichtError)) throw e;
+        limitErreicht = true; // bis hierher gelesene Pins behalten, komplettes Lesen bleibt faellig
+        break;
+      }
       await page.mouse.wheel(0, 1800 + Math.random() * 800);
       await warte(zufaelligeWartezeit(live.scrollPauseMinMs ?? 2500, live.scrollPauseMaxMs ?? 4500));
       ohneNeues = neueImLetztenSchritt ? 0 : ohneNeues + 1;
       ohneZuwachs = gefunden.size > vorher ? 0 : ohneZuwachs + 1; // Ende des Boards
     }
-    if (vollLesen && gefunden.size) dbMod.boardVollGelesenSetzen(conn);
+    if (vollLesen && gefunden.size && !limitErreicht) dbMod.boardVollGelesenSetzen(conn);
     log(`[board-import] Board angemeldet gelesen (${vollLesen ? 'komplett' : 'nur Neuestes'}): ${gefunden.size} Pin(s).`);
-    return { pins: [...gefunden.values()], vollLesen };
+    return { pins: [...gefunden.values()], vollLesen, limitErreicht };
   } finally {
     await browser.close().catch(() => {});
   }
@@ -1190,6 +1197,7 @@ async function boardImportDurchfuehren(conn, live) {
     try {
       const r = await boardMitBrowserLesen(conn, live, url, (id) => dbMod.pinExistiert(conn, id));
       browserPins = r.pins;
+      if (r.limitErreicht) browserHinweis = ' (Tageslimit erreicht - Board nur teilweise gelesen)';
     } catch (e) {
       if (e instanceof PinterestGesperrtError) {
         const stunden = live.sperrstundenBeiVerdacht ?? 24;
@@ -1443,18 +1451,20 @@ async function haupt() {
     // UNVERAENDERT in der Warteschlange stehen (Punkt 3: wird NICHT als
     // abgebrochen verbucht). Loest sich von selbst an der naechsten
     // Kalendertag-Grenze (seitenaufrufeHeute() resettet dort automatisch).
-    const tageslimitMax = liveEinstellungen().sammlerMaxSeitenaufrufeProTag ?? 300;
+    const tageslimitEinst = liveEinstellungen();
+    const boardReserve = dbMod.boardReserveOffen(conn, tageslimitEinst); // bleibt fuer "Board jetzt abholen" frei
+    const tageslimitMax = (tageslimitEinst.sammlerMaxSeitenaufrufeProTag ?? 300) - boardReserve;
     const tageslimitStand = dbMod.seitenaufrufeHeute(conn);
     if (tageslimitStand >= tageslimitMax) {
       if (!tageslimitGemeldet) {
-        log(`[notbremse] Seitenaufruf-Tageslimit erreicht (${tageslimitStand}/${tageslimitMax}) - keine weiteren Seitenaufrufe heute, Sammler pausiert bis zum naechsten Kalendertag. Wartende Warteschlangen-Eintraege bleiben erhalten.`);
+        log(`[notbremse] Seitenaufruf-Tageslimit erreicht (${tageslimitStand}/${tageslimitMax}, zusaetzlich ${boardReserve} fuers Board reserviert) - keine weiteren Seitenaufrufe heute, Sammler pausiert bis zum naechsten Kalendertag. Wartende Warteschlangen-Eintraege bleiben erhalten.`);
         tageslimitGemeldet = true;
       }
       await warte(30000);
       continue;
     }
     if (tageslimitGemeldet) {
-      log('[notbremse] Neuer Tag - Seitenaufruf-Tageslimit zurueckgesetzt, Sammler nimmt den Betrieb wieder auf.');
+      log('[notbremse] Wieder Seitenaufrufe frei (neuer Tag oder Board-Reserve nicht mehr noetig), Sammler nimmt den Betrieb wieder auf.');
       tageslimitGemeldet = false;
     }
 

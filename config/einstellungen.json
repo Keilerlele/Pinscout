@@ -88,5 +88,8 @@
   "boardMitLoginLesen": true,
   "boardVollLesenTage": 7,
   "boardMaxScrolls": 40,
-  "boardScrollsOhneNeues": 2
+  "boardScrollsOhneNeues": 2,
+  "_hinweisBoardReserve": "2026-12-23: vom Tageslimit bleibt fuer den Board-Import frei: boardMaxScrolls + 1, wenn komplettes Lesen ansteht, sonst boardReserveKurz - minus was das Board heute schon verbraucht hat, hoechstens die Haelfte des Tageslimits. false = keine Reserve.",
+  "boardReserveAktiv": true,
+  "boardReserveKurz": 10
 }

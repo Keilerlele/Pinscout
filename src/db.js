@@ -264,6 +264,13 @@ function migrationenAnwenden(db) {
   }
   // Board komplett (angemeldet) gelesen, 2026-12-22 - danach reicht bis zum
   // naechsten Komplett-Lesen das Lesen der neuesten Pins.
+  // Board-Reserve (2026-12-23): heutige Seitenaufrufe des Board-Imports.
+  if (!vorhandeneSteuerungSpalten.includes('board_aufrufe_heute')) {
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN board_aufrufe_heute INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!vorhandeneSteuerungSpalten.includes('board_aufrufe_tag')) {
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN board_aufrufe_tag TEXT`);
+  }
   if (!vorhandeneSteuerungSpalten.includes('board_voll_gelesen_am')) {
     db.exec(`ALTER TABLE laufsteuerung ADD COLUMN board_voll_gelesen_am TEXT`);
   }
@@ -844,6 +851,30 @@ function seitenaufrufeHeute(db) {
   const heute = heutigerKalendertag();
   const row = db.prepare(`SELECT seitenaufrufe_heute, seitenaufrufe_tag FROM laufsteuerung WHERE id = 1`).get();
   return row && row.seitenaufrufe_tag === heute ? row.seitenaufrufe_heute : 0;
+}
+
+// Board-Reserve (2026-12-23, Nutzer-Vorgabe): ein Teil des Tageslimits bleibt
+// fuer "Board jetzt abholen" frei - nur so viel, wie das Board gerade braucht:
+// steht komplettes Lesen an, boardMaxScrolls + 1, sonst boardReserveKurz. Was
+// das Board heute schon verbraucht hat, wird abgezogen. Hoechstens die Haelfte
+// des Tageslimits, damit die Suche nie ganz blockiert ist.
+function boardAufrufeHeute(db) {
+  const row = db.prepare(`SELECT board_aufrufe_heute, board_aufrufe_tag FROM laufsteuerung WHERE id = 1`).get();
+  return row && row.board_aufrufe_tag === heutigerKalendertag() ? row.board_aufrufe_heute : 0;
+}
+function boardAufrufZaehlen(db) {
+  const neu = boardAufrufeHeute(db) + 1;
+  db.prepare(`UPDATE laufsteuerung SET board_aufrufe_heute = ?, board_aufrufe_tag = ? WHERE id = 1`).run(neu, heutigerKalendertag());
+}
+function boardVollLesenFaellig(db, einst) {
+  const zuletzt = boardVollGelesenAm(db);
+  return !zuletzt || (Date.now() - new Date(zuletzt).getTime()) > (einst?.boardVollLesenTage ?? 7) * 86400000;
+}
+function boardReserveOffen(db, einst) {
+  if (!einst || !einst.boardUrl || einst.boardMitLoginLesen === false || einst.boardReserveAktiv === false) return 0;
+  const bedarf = boardVollLesenFaellig(db, einst) ? (einst.boardMaxScrolls ?? 40) + 1 : (einst.boardReserveKurz ?? 10);
+  const deckel = Math.floor((einst.sammlerMaxSeitenaufrufeProTag ?? 300) / 2);
+  return Math.max(0, Math.min(bedarf, deckel) - boardAufrufeHeute(db));
 }
 
 // Punkt 5 (allgemeine Schleifenwaechter, siehe waechter.js): fester
@@ -1524,6 +1555,10 @@ module.exports = {
   pinDoppeltZurueckholen,
   pinsDuplikatIgnorierenOffen,
   boardVollGelesenAm,
+  boardVollLesenFaellig,
+  boardReserveOffen,
+  boardAufrufeHeute,
+  boardAufrufZaehlen,
   boardVollGelesenSetzen,
   doppeltGesehenErhoehen,
   pinHolen,

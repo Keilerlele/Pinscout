@@ -554,7 +554,7 @@ async function kopfLaden() {
     : null;
   document.getElementById('heutezeile').innerHTML = `
     <span>Heute: <b>${heute.neueFunde ?? '?'}</b> neue Funde · <b>${heute.zugeordnet ?? '?'}</b> zugeordnet</span>
-    ${limitRest === 0 ? `<span class="warnteil">⛔ Seitenaufruf-Tageslimit erreicht (${d.seitenaufrufeHeute}/${d.sammlerMaxSeitenaufrufeProTag}) - weiter ab morgen</span>` : (limitRest != null && limitRest <= 15 ? `<span>Seitenaufrufe heute: noch <b>${limitRest}</b> übrig</span>` : '')}
+    ${limitRest === 0 ? `<span class="warnteil">⛔ Seitenaufruf-Tageslimit erreicht (${d.seitenaufrufeHeute}/${d.sammlerMaxSeitenaufrufeProTag}) - weiter ab morgen</span>` : (limitRest != null && d.boardReserveOffen > 0 && limitRest <= d.boardReserveOffen ? `<span>Suche für heute fertig · noch <b>${limitRest}</b> Seitenaufrufe fürs Board reserviert</span>` : limitRest != null && limitRest <= 15 ? `<span>Seitenaufrufe heute: noch <b>${limitRest}</b> übrig</span>` : '')}
     ${d.pinterestSperre && d.pinterestSperre.gesperrt ? `<span class="warnteil">⛔ Pinterest gesperrt (noch ${d.pinterestSperre.verbleibendMinuten} Min.)</span>` : ''}
     ${d.suchbegriffListeLeer ? `<span class="warnteil">⚠ Suchbegriff-Liste ist leer (keine aktiven Begriffe)</span>` : ''}
     <span class="kopf-detail">${d.pinterestSperre && d.pinterestSperre.gesperrt ? '' : '✓ Pinterest-Zugriff frei'}</span>
