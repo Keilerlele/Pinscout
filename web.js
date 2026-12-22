@@ -17,7 +17,8 @@ const { log, fehler } = require('./src/logger');
 const { stufeFuerHerzen } = require('./src/endbewertung');
 const { weicheMarkierungen } = require('./src/klassifizierung');
 
-const einstellungen = require('./config/einstellungen.json');
+const konfig = require('./src/konfig'); // config/ + config/lokal/ (2026-12-23)
+const einstellungen = konfig.einstellungenLaden();
 const rangPunkteConfig = require('./config/rang_punkte.json');
 
 // Punkt 3: feste Mindest-Herzen-Grenzen je erkannter Bildsprache, siehe
@@ -27,8 +28,6 @@ function herzenGrenzen() {
   return { de: einstellungen.mindestHerzenDeutsch, en: einstellungen.mindestHerzenEnglisch };
 }
 
-const EINSTELLUNGEN_PFAD = path.join(__dirname, 'config', 'einstellungen.json');
-const BEGRIFFE_PFAD = path.join(__dirname, 'config', 'begriffe.json');
 
 // Minimale eigene .env-Unterstuetzung, identisch zu vision.js (dort
 // ausfuehrlich kommentiert) - noetig fuer die Memecutter-Zugangsdaten unten.
@@ -211,7 +210,7 @@ function jsonAtomarSchreiben(pfad, daten) {
 }
 
 function begriffeLesen() {
-  return JSON.parse(fs.readFileSync(BEGRIFFE_PFAD, 'utf8'));
+  return konfig.begriffeLaden();
 }
 
 // einstellungen.json wird bei Start von index.js/vision.js/web.js EINMALIG
@@ -223,7 +222,7 @@ function begriffeLesen() {
 // Die Oberflaeche liest hier ebenfalls immer frisch, nicht aus dem
 // gecachten require().
 function einstellungenLesen() {
-  return JSON.parse(fs.readFileSync(EINSTELLUNGEN_PFAD, 'utf8'));
+  return konfig.einstellungenLaden();
 }
 
 // 5a/5b: Warteschlange
@@ -299,7 +298,7 @@ app.post('/api/begriffe', (req, res) => {
   if (!begriffeConfig[thema][sprache]) begriffeConfig[thema][sprache] = [];
   const vorhanden = begriffeConfig[thema][sprache].some((b) => begriffEntpacken(b).begriff === begriff);
   if (!vorhanden) begriffeConfig[thema][sprache].push({ begriff, aktiv: true });
-  jsonAtomarSchreiben(BEGRIFFE_PFAD, begriffeConfig);
+  konfig.begriffeSpeichern(begriffeConfig);
   res.json({ ok: true });
 });
 
@@ -311,7 +310,7 @@ app.delete('/api/begriffe', (req, res) => {
     if (!begriffeConfig[thema][sprache].length) delete begriffeConfig[thema][sprache];
     if (!Object.keys(begriffeConfig[thema]).length) delete begriffeConfig[thema];
   }
-  jsonAtomarSchreiben(BEGRIFFE_PFAD, begriffeConfig);
+  konfig.begriffeSpeichern(begriffeConfig);
   res.json({ ok: true });
 });
 
@@ -325,7 +324,7 @@ app.post('/api/begriffe/aktiv', (req, res) => {
   const idx = liste ? liste.findIndex((b) => begriffEntpacken(b).begriff === begriff) : -1;
   if (idx === -1) return res.status(404).json({ ok: false, fehler: 'Begriff nicht gefunden.' });
   liste[idx] = { begriff, aktiv: !!aktiv };
-  jsonAtomarSchreiben(BEGRIFFE_PFAD, begriffeConfig);
+  konfig.begriffeSpeichern(begriffeConfig);
   res.json({ ok: true });
 });
 
@@ -392,7 +391,7 @@ app.post('/api/einstellungen', (req, res) => {
   if (Number.isFinite(req.body.kettenTopNProSchritt) && req.body.kettenTopNProSchritt > 0) aktuell.kettenTopNProSchritt = Math.round(req.body.kettenTopNProSchritt);
   if (Number.isFinite(req.body.budgetAnteilKette) && req.body.budgetAnteilKette >= 0 && req.body.budgetAnteilKette <= 1) aktuell.budgetAnteilKette = req.body.budgetAnteilKette;
   if (Number.isFinite(req.body.suchbegriffWiederholungsTage) && req.body.suchbegriffWiederholungsTage > 0) aktuell.suchbegriffWiederholungsTage = Math.round(req.body.suchbegriffWiederholungsTage);
-  jsonAtomarSchreiben(EINSTELLUNGEN_PFAD, aktuell);
+  konfig.einstellungenSpeichern(aktuell);
   res.json({ ok: true });
 });
 

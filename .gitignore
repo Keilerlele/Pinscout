@@ -54,3 +54,7 @@ npm-debug.log*
 
 # Claude-Code-Sitzungsdaten (lokal, nichts zum Versionieren)
 .claude/
+
+# Vom Nutzer ueber die Oberflaeche geaenderte Einstellungen/Suchbegriffe
+# (nur auf dem Server, siehe src/konfig.js)
+config/lokal/

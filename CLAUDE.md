@@ -1204,10 +1204,22 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
       nutzt jetzt dieselbe Bedingung wie die Liste (`memesAnzahl()`), und
       `kopfLaden()` laedt das Raster von selbst neu, wenn es bei "Von dir"
       leer ist, der Zaehler aber > 0 (`VONDIR_NACHGELADEN`).
-    - **Offen:** die Oberflaeche schreibt `config/begriffe.json` und
-      `config/einstellungen.json` (beide versioniert). Jede Aenderung dort
-      ist eine lokale Aenderung und blockiert das automatische GitHub-Pull,
-      bis sie committet ist.
+
+36. **Nutzer-Aenderungen liegen in `config/lokal/` (2026-12-23, Nutzer-
+    Vorgabe).** Vorher schrieb die Oberflaeche in die versionierten Dateien
+    `config/begriffe.json`/`config/einstellungen.json` - das blockierte das
+    automatische GitHub-Pull (echter Vorfall 22.12.: Suchbegriff
+    "Geschichte" entfernt, zwei Commits standen fest). Jetzt laedt und
+    speichert alles ueber `src/konfig.js`: `config/lokal/einstellungen.json`
+    (gitignored) enthaelt nur die geaenderten Schluessel und gewinnt gegen
+    `config/einstellungen.json`; `config/lokal/begriffe.json` ist die
+    komplette Liste und ersetzt `config/begriffe.json`, sobald sie existiert.
+    **Folge:** einen Wert, den der Nutzer in der Oberflaeche geaendert hat,
+    aendert ein Commit an `config/einstellungen.json` NICHT mehr, ebenso
+    wirken Commits an `config/begriffe.json` nicht mehr, sobald die lokale
+    Liste existiert. Nie `require('./config/einstellungen.json')` verwenden.
+    Die Neustart-Liste in `/root/pinscout-autodeploy.sh` muss
+    `src/konfig.js` fuer alle drei Prozesse kennen.
 
 ## Weboberflaeche (`public/index.html`)
 

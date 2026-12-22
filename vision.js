@@ -23,17 +23,17 @@ const { spracheAusTextErmitteln } = require('./src/sprache');
 const { endbewertungDurchfuehren, ablageDurchfuehren } = require('./src/endbewertung');
 const { log, fehler } = require('./src/logger');
 
-const EINSTELLUNGEN_PFAD = path.join(__dirname, 'config', 'einstellungen.json');
+const konfig = require('./src/konfig'); // config/ + config/lokal/ (2026-12-23)
 // Schritt 5 (2026-11-17, PLAN_MORGEN.md): war vorher "const" - wird jetzt zu
 // Beginn jedes Zyklus (siehe einZyklus()) frisch von der Platte neu gelesen,
 // damit eine Aenderung ueber die Oberflaeche (Herz-Schwellen, Vorfilter,
 // Text-Filter-Schwelle usw.) ohne "pm2 restart pinscout-vision" wirkt - wie
 // schon bisher bei automatikBetrieb/quelleAehnlichePinsAktiv in index.js.
-let einstellungen = require('./config/einstellungen.json');
+let einstellungen = konfig.einstellungenLaden();
 const rangPunkteConfig = require('./config/rang_punkte.json');
 
 function liveEinstellungenLesen() {
-  try { return JSON.parse(fs.readFileSync(EINSTELLUNGEN_PFAD, 'utf8')); }
+  try { return konfig.einstellungenLaden(); }
   catch (e) { return einstellungen; }
 }
 

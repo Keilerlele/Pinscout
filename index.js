@@ -35,8 +35,7 @@ const { bildHerunterladenUndHashen, findeDuplikat } = require('./src/bild');
 const { rohSpeichern } = require('./src/ablage');
 const { log, fehler, durchlaufZusammenfassung } = require('./src/logger');
 
-const EINSTELLUNGEN_PFAD = path.join(__dirname, 'config', 'einstellungen.json');
-const BEGRIFFE_PFAD = path.join(__dirname, 'config', 'begriffe.json');
+const konfig = require('./src/konfig'); // config/ + config/lokal/ (2026-12-23)
 // Schritt 5 (2026-11-17, PLAN_MORGEN.md): war vorher "const" - jetzt "let",
 // damit die Zuweisung weiter unten (direkt nach jedem liveEinstellungen()-
 // Aufruf in haupt()s Schleife) den GESAMTEN Modul-weiten Bezeichner
@@ -46,7 +45,7 @@ const BEGRIFFE_PFAD = path.join(__dirname, 'config', 'begriffe.json');
 // keine davon bekommt "live" als eigenen Parameter), sehen dadurch ab jetzt
 // automatisch den jeweils aktuellen Stand, OHNE dass irgendeine
 // Funktionssignatur/jeder Aufrufer einzeln angepasst werden musste.
-let einstellungen = require('./config/einstellungen.json');
+let einstellungen = konfig.einstellungenLaden();
 
 // Punkt 2 (urspruenglich nur fuer automatikBetrieb/quelleStartseiteAktiv/
 // quelleAehnlichePinsAktiv gedacht) - liest IMMER schon die KOMPLETTE Datei
@@ -55,7 +54,7 @@ let einstellungen = require('./config/einstellungen.json');
 // zurueckgeschrieben (siehe haupt()), wirkt dadurch jetzt fuer ALLE
 // Einstellungen, nicht nur die drei urspruenglich gemeinten.
 function liveEinstellungen() {
-  try { return JSON.parse(fs.readFileSync(EINSTELLUNGEN_PFAD, 'utf8')); }
+  try { return konfig.einstellungenLaden(); }
   catch (e) { return einstellungen; }
 }
 
@@ -65,7 +64,7 @@ function liveEinstellungen() {
 // Platte lesen"-Mechanismus wie liveEinstellungen() oben, sonst wuerde ein
 // neu eingetragener Begriff erst nach einem pm2 restart beruecksichtigt.
 function liveBegriffeConfig() {
-  try { return JSON.parse(fs.readFileSync(BEGRIFFE_PFAD, 'utf8')); }
+  try { return konfig.begriffeLaden(); }
   catch (e) { return {}; }
 }
 
