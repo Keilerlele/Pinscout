@@ -657,7 +657,23 @@ async function einenDurchlaufAusfuehren({ conn, page, quelleEintrag, warteschlan
 // bewusst ausgenommen, DARF aber deshalb auch nicht nebenbei einen
 // kompletten Listen-Durchlauf auslösen, nur weil ein einzelner Begriff
 // eingetragen wurde).
-async function taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange }) {
+// Karteileichen-Fix (2026-12-22): lauf_id der gerade offenen Kette. Endete
+// der Tageslauf (Ziel erreicht, Zeitlimit, Fehler, Abbruch) mitten in einer
+// Kette, blieb deren laeufe-Zeile fuer immer auf status='laeuft' (28 Stueck
+// seit 2026-11-24). Wird jetzt beim Verlassen des Tageslaufs IMMER
+// abgeschlossen, siehe taeglichenLaufDurchfuehren() unten.
+let offeneKettenLaufId = null;
+async function taeglichenLaufDurchfuehren(args) {
+  try {
+    return await taeglichenLaufDurchfuehrenInnen(args);
+  } finally {
+    if (offeneKettenLaufId) {
+      try { dbMod.laufAbschliessen(args.conn, offeneKettenLaufId, 'fertig', 'tageslauf_beendet'); } catch (_) {}
+      offeneKettenLaufId = null;
+    }
+  }
+}
+async function taeglichenLaufDurchfuehrenInnen({ conn, page, live, nurWarteschlange }) {
   const startZeitpunkt = Date.now();
   let gesamtHeruntergeladen = 0;
   // Auftrag 2026-11-17: das eigentliche Tagesziel (live.zielAngenommenProTag)
@@ -719,10 +735,21 @@ async function taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange }
       dbMod.laufAnlegen(conn, { lauf_id: laufId, quelle: 'kette', ziel_anzahl: null });
       dbMod.kettenStartBenutztSetzen(conn, start.pin_id);
       ketteState = { pinId: start.pin_id, laufId, schritteOhneErfolg: 0, schritteGesamt: 0 };
+      offeneKettenLaufId = laufId;
       log(`[kette] Neue Kette gestartet ab Pin ${start.pin_id} (${start.herzen} Herzen).`);
     }
     const zusatzAbbruchFn = () => pruefeZeitlimit(startZeitpunkt, live.sammlerMaxLaufzeitMinuten);
-    const ergebnis = await kettenSchrittAusfuehren({ conn, page, pinId: ketteState.pinId, laufId: ketteState.laufId, einstellungen: live, log, zusatzAbbruchFn });
+    let ergebnis;
+    try {
+      ergebnis = await kettenSchrittAusfuehren({ conn, page, pinId: ketteState.pinId, laufId: ketteState.laufId, einstellungen: live, log, zusatzAbbruchFn });
+    } catch (e) {
+      // Fehler im Schritt: Kette sauber als 'fehler' schliessen (vorher blieb
+      // sie auf 'laeuft'), dann wie bisher weiterwerfen.
+      try { dbMod.laufAbschliessen(conn, ketteState.laufId, 'fehler', 'kettenschritt_fehler'); } catch (_) {}
+      offeneKettenLaufId = null;
+      ketteState = null;
+      throw e;
+    }
     ketteState.schritteGesamt++;
     if (ergebnis.heruntergeladenAnzahl > 0) ketteState.schritteOhneErfolg = 0;
     else ketteState.schritteOhneErfolg++;
@@ -733,6 +760,7 @@ async function taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange }
     if (beenden) {
       log(`[kette] Kette beendet nach ${ketteState.schritteGesamt} Schritt(en) (${ketteState.schritteOhneErfolg} ohne Erfolg in Folge, naechsterPin=${ergebnis.naechsterPin || '-'}).`);
       dbMod.laufAbschliessen(conn, ketteState.laufId, 'fertig');
+      offeneKettenLaufId = null;
       ketteState = null;
     } else {
       ketteState.pinId = ergebnis.naechsterPin;
@@ -1159,6 +1187,11 @@ async function haupt() {
   const conn = dbMod.oeffneDatenbank();
   log(`Datenbank geoeffnet: ${dbMod.DB_PFAD}`);
   dbMod.abbruchZuruecksetzen(conn); // sauberer Start - ein evtl. von einem harten Absturz noch offener Abbruch-Wunsch verfaellt
+  // Karteileichen-Fix (2026-12-22): seit Stunden "laufende" Laeufe schliessen.
+  try {
+    const n = dbMod.verwaisteLaeufeAbschliessen(conn, 6);
+    if (n) log(`[start] ${n} verwaiste Durchlauf-Eintraege (seit >6h auf 'laeuft') als 'fehler'/verwaist abgeschlossen.`);
+  } catch (e) { fehler(`[start] Verwaiste Laeufe konnten nicht abgeschlossen werden: ${e.message}`); }
 
   // Schritt 1.2: kein dauerhaft offener Browser mehr. Stattdessen alle ~30s
   // pruefen, ob einer von drei Trigger-Faellen vorliegt (Warteschlange,

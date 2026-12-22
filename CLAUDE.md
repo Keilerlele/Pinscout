@@ -1066,6 +1066,27 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     bleibt offen, Haken/Taste O im vorab-Objekt). Nicht live mit echtem
     Zuordnen getestet.
 
+27. **Karteileichen in `laeufe` + "Von dir" bei Mindest-Stufe (2026-12-22,
+    umgesetzt aus einer claude.ai-Sitzung ueber GitHub).**
+    - Ursache der dauerhaft "laufenden" Kette-Eintraege: eine Kette lebt
+      ueber mehrere Einheiten des Tageslaufs (`ketteState`) und wurde nur
+      bei ihrem regulaeren Ende abgeschlossen - endete der Tageslauf vorher
+      (Ziel/Zeitlimit/Abbruch/Fehler) oder warf `kettenSchrittAusfuehren()`,
+      blieb die Zeile auf `'laeuft'`. Jetzt: Fehler im Schritt -> `'fehler'`
+      (`kettenschritt_fehler`); `taeglichenLaufDurchfuehren()` ist ein
+      Wrapper mit `finally`, der eine noch offene Kette
+      (`offeneKettenLaufId`) als `'fertig'`/`tageslauf_beendet` schliesst.
+      Altlasten: `db.verwaisteLaeufeAbschliessen(db, 6)` beim Start von
+      `haupt()` setzt alles, was seit >6 h auf `'laeuft'` steht, auf
+      `'fehler'`/`verwaist`.
+    - "📌 Von dir (N)" zaehlte alle offenen Board-Pins, die Liste blendete
+      sie aber bei gesetzter Mindest-Stufe aus (Board-Pins haben keine
+      Herzen -> Stufe 1). `memesBedingungenBauen()`: `punkteVon` gilt nicht
+      fuer `quelle='board'` (wie der Herz-Filter, Feste Regel #24).
+      Vermutete, nicht live bestaetigte Ursache fuer "24 von dir, aber
+      keine angezeigt".
+    SQL per sqlite3 mit Testtabellen geprueft; nicht live gegen pins.db.
+
 ## Weboberflaeche (`public/index.html`)
 
 Standard-Einstieg ist der **Durchgeh-Modus** (`durchgehenStarten()`, ein Pin
@@ -1161,6 +1182,8 @@ aufklappt und ins Blickfeld scrollt.
 
 ## Offene Punkte
 
+- **2026-12-22: Karteileichen behoben (siehe Feste Regel #27).** Cookies
+  weiterhin abgelaufen (Nutzer muss neu exportieren).
 - **2026-12-22: Pinterest-Login-Cookies abgelaufen + 28 Karteileichen in
   `laeufe` mit `status='laeuft'` seit 2026-11-24.** Beim Einrichten der
   GitHub-Anbindung (siehe dort) entdeckt, nicht behoben. Cookies muessen

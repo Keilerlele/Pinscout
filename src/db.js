@@ -548,6 +548,16 @@ function angenommenAnzahlFuerLauf(db, laufId) {
 // Fuer den Kopfbereich (Punkt 4a): der gerade laufende Eintrag samt live
 // gezaehlter Fundzahl (NICHT gespeichert, siehe Tabellenkommentar) - null,
 // wenn gerade nichts laeuft (Leerlauf).
+// Karteileichen-Fix (2026-12-22): beim Start des Sammlers alle Laeufe,
+// die seit mehr als `stunden` Stunden auf 'laeuft' stehen, als 'fehler'
+// (Grund 'verwaist') abschliessen - kein echter Durchlauf dauert so lange
+// (Zeitlimit des Tageslaufs: sammlerMaxLaufzeitMinuten, Standard 180).
+function verwaisteLaeufeAbschliessen(db, stunden = 6) {
+  const grenze = new Date(Date.now() - stunden * 3600 * 1000).toISOString();
+  return db.prepare(`UPDATE laeufe SET status = 'fehler', beendet_am = ?, beendet_grund = COALESCE(beendet_grund, 'verwaist') WHERE status = 'laeuft' AND gestartet_am < ?`)
+    .run(new Date().toISOString(), grenze).changes;
+}
+
 function laufAktuell(db) {
   const lauf = db.prepare(`SELECT * FROM laeufe WHERE status = 'laeuft' ORDER BY id DESC LIMIT 1`).get();
   if (!lauf) return null;
@@ -1212,7 +1222,11 @@ function memesBedingungenBauen(filter = {}, grenzen) {
   if (filter.sprache) { bedingungen.push(`sprache_im_bild = ?`); params.push(filter.sprache); }
   if (filter.quelle) { bedingungen.push(`quelle = ?`); params.push(filter.quelle); }
   if (filter.suchbegriff) { bedingungen.push(`suchbegriff = ?`); params.push(filter.suchbegriff); }
-  if (filter.punkteVon != null) { bedingungen.push(`punkte >= ?`); params.push(filter.punkteVon); }
+  // Board-Pins (2026-12-22): haben keine Herzen und landen deshalb immer in
+  // Stufe 1 - die Mindest-Stufe ("ab Stufe 5") blendete sie komplett aus,
+  // waehrend der "📌 Von dir (N)"-Zaehler sie mitzaehlte. Wie beim Herz-
+  // Filter (Feste Regel #24) gilt die Mindest-Stufe fuer sie nicht.
+  if (filter.punkteVon != null) { bedingungen.push(`(punkte >= ? OR quelle = 'board')`); params.push(filter.punkteVon); }
   if (filter.punkteBis != null) { bedingungen.push(`punkte <= ?`); params.push(filter.punkteBis); }
   // Schritt B3: gezielt NUR die Pins zeigen, die noch eine Sprach-
   // Bestaetigung brauchen (siehe B1: sprache_pruefen).
@@ -1308,6 +1322,7 @@ function memeSternSetzen(db, pinId, wert) {
 }
 
 module.exports = {
+  verwaisteLaeufeAbschliessen,
   DB_PFAD,
   oeffneDatenbank,
   pinEinfuegenFallsNeu,
