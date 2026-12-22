@@ -235,6 +235,8 @@
       </div>
       <div id="st_kein_suchstoff" class="st-dim" style="display:none;color:var(--coral);margin-bottom:8px">⚠ Warteschlange und Suchbegriff-Liste sind beide leer - der Sammler hat nichts zu tun. Erst einen Begriff eintragen.</div>
       <button id="st_jetzt_btn" class="st-btn-klein">▶ Jetzt suchen</button>
+      <button id="st_board_btn" class="st-btn-klein" title="Holt alle neuen Pins von deinem Board (memes4life). Ohne Login, kostet keine Seitenaufrufe.">📌 Board jetzt abholen</button>
+      <span id="st_board_status" class="st-dim"></span>
       <button id="st_abbrechen_btn" class="st-btn-klein st-btn-stop">⏹ Aktuellen Lauf abbrechen</button>
     </div>
 
@@ -1954,6 +1956,49 @@ document.getElementById('st_jetzt_btn').addEventListener('click', async () => {
     toastZeigen('Angefordert - startet in Kürze (Browser öffnet sich serverseitig).', () => {});
     setTimeout(kopfLaden, 1500);
   } catch (e) { alert('Fehler: ' + e.message); }
+});
+
+// Board-Import per Knopf (2026-12-22): anfordern, dann alle 3s den Status
+// abfragen, bis er "fertig"/"fehler" meldet.
+function boardStatusText(st) {
+  const s = (st && st.status) || '';
+  if (s === 'angefordert') return '⏳ angefordert …';
+  if (s === 'laeuft') return '⏳ läuft …';
+  if (s.startsWith('fertig')) return '✓ ' + s.replace(/^fertig: ?/, '');
+  if (s.startsWith('fehler') || s.startsWith('nicht gestartet')) return '⚠ ' + s;
+  return '';
+}
+async function boardStatusVerfolgen() {
+  const el = document.getElementById('st_board_status');
+  const btn = document.getElementById('st_board_btn');
+  const start = Date.now();
+  while (Date.now() - start < 10 * 60000) {
+    let st;
+    try { st = await (await fetch('/api/board-import/status')).json(); } catch (e) { st = null; }
+    if (st) el.textContent = boardStatusText(st);
+    const s = (st && st.status) || '';
+    if (st && !st.angefordert && s !== 'laeuft' && s !== 'angefordert') {
+      btn.disabled = false;
+      if (s.startsWith('fertig')) { toastZeigen('Board abgeholt: ' + s.replace(/^fertig: ?/, ''), () => {}); setTimeout(kopfLaden, 1500); }
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  btn.disabled = false;
+}
+document.getElementById('st_board_btn').addEventListener('click', async () => {
+  const btn = document.getElementById('st_board_btn');
+  btn.disabled = true;
+  document.getElementById('st_board_status').textContent = '⏳ angefordert …';
+  try {
+    await apiPost('/api/board-import/jetzt');
+  } catch (e) {
+    btn.disabled = false;
+    document.getElementById('st_board_status').textContent = '';
+    alert('Fehler: ' + e.message);
+    return;
+  }
+  boardStatusVerfolgen();
 });
 
 // Punkt 3

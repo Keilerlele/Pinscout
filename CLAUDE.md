@@ -1095,6 +1095,23 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     zurueckgesetzt. Ausloeser am 22.12. vermutlich die abgelaufenen Cookies
     (jeder Lauf scheiterte an der Anmeldung), nicht live geprueft.
 
+29. **Board-Import nur noch per Knopf (2026-12-22, Nutzer-Vorgabe).** Knopf
+    "📌 Board jetzt abholen" neben "Jetzt suchen" -> `POST
+    /api/board-import/jetzt` legt `laufsteuerung.board_import_angefordert=1`
+    an; `boardImportSchleife()` prueft jetzt alle 5 s (statt 60 s) und holt
+    die Anforderung atomar ab (`boardImportAnforderungAbholen()`), laeuft
+    sofort - unabhaengig vom Intervall und vom Schleifenwaechter (kein
+    Browser, nur RSS + Bild-CDN), eine aktive Pinterest-Sperre gilt weiter.
+    Klartext-Status in `board_import_status` ('angefordert'/'laeuft'/
+    'fertig: ...'/'fehler: ...'), abgefragt ueber `GET
+    /api/board-import/status`, die Oberflaeche zeigt ihn neben dem Knopf und
+    als Toast. Haengendes 'laeuft' nach einem Neustart wird beim Start der
+    Schleife auf 'fehler: unterbrochen' gesetzt. Automatik nur noch mit neuer
+    Einstellung `boardImportAutomatisch: true` (Standard false);
+    `boardImportAktiv`/`boardImportIntervallMinuten` gelten nur noch fuer die
+    Automatik. Getestet: SQL der Abhol-Funktion, Oberflaeche per Playwright
+    gegen eine statische Kopie mit gemockten Antworten. Nicht live.
+
 ## Weboberflaeche (`public/index.html`)
 
 Standard-Einstieg ist der **Durchgeh-Modus** (`durchgehenStarten()`, ein Pin

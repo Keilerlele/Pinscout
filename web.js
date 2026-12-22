@@ -417,6 +417,20 @@ app.post('/api/lauf/abbrechen', (req, res) => {
 // Zeitlimit wie beim Tagesplan). Lehnt ab, wenn schon ein Lauf aktiv ist
 // (sonst wuerde der Knopf scheinbar nichts tun, obwohl er etwas fuer SPAETER
 // vormerkt - lieber eine klare Fehlermeldung).
+// Board-Import per Knopf (2026-12-22): nur eine Anforderung in die DB legen,
+// der Sammler-Prozess (index.js: boardImportSchleife) holt sie binnen ~5s ab.
+app.post('/api/board-import/jetzt', (req, res) => {
+  const st = dbMod.boardImportStatus(conn);
+  if (st.angefordert || st.status === 'laeuft') {
+    return res.status(409).json({ ok: false, fehler: 'Board-Abholen laeuft bereits.' });
+  }
+  dbMod.boardImportAnfordern(conn);
+  res.json({ ok: true });
+});
+app.get('/api/board-import/status', (req, res) => {
+  res.json(dbMod.boardImportStatus(conn));
+});
+
 app.post('/api/sammler/jetzt-starten', (req, res) => {
   const sperrStatus = dbMod.pinterestSperrStatus(conn);
   if (sperrStatus.gesperrt) {

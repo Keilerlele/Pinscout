@@ -1078,6 +1078,7 @@ async function boardImportDurchfuehren(conn, live) {
   const url = live.boardUrl;
   if (!url) {
     log('[board-import] config/einstellungen.json: boardUrl ist noch nicht gesetzt - uebersprungen.');
+    dbMod.boardImportStatusSetzen(conn, 'fehler: keine Board-Adresse eingestellt');
     dbMod.boardImportZeitpunktSetzen(conn);
     return;
   }
@@ -1087,6 +1088,7 @@ async function boardImportDurchfuehren(conn, live) {
     items = await boardRssLaden(url, log);
   } catch (e) {
     fehler(`[board-import] RSS-Feed fehlgeschlagen: ${e.message} - naechster Versuch erst wieder in ${live.boardImportIntervallMinuten ?? 30} Minuten.`);
+    dbMod.boardImportStatusSetzen(conn, `fehler: Board nicht erreichbar (${e.message})`);
     dbMod.boardImportZeitpunktSetzen(conn);
     return;
   }
@@ -1095,6 +1097,7 @@ async function boardImportDurchfuehren(conn, live) {
   const neu = items.filter((it) => !dbMod.pinExistiert(conn, it.pinId));
   if (!neu.length) {
     log(`[board-import] RSS-Feed: ${items.length} Pin(s) gelistet, alle schon bekannt - nichts zu tun.`);
+    dbMod.boardImportStatusSetzen(conn, `fertig: nichts Neues (${items.length} Pins im Feed, alle schon bekannt)`);
     dbMod.boardImportZeitpunktSetzen(conn);
     return;
   }
@@ -1133,10 +1136,12 @@ async function boardImportDurchfuehren(conn, live) {
       `[board-import] Fertig: ${uebernommen} neue Pin(s) uebernommen, ` +
       `${ergebnis.heruntergeladenAnzahl} heruntergeladen (${ergebnis.doppeltAnzahl} Duplikate).`
     );
+    dbMod.boardImportStatusSetzen(conn, `fertig: ${ergebnis.heruntergeladenAnzahl} neue Pin(s) geholt, ${ergebnis.doppeltAnzahl} Duplikat(e) - Bilderkennung laeuft, danach unter "Von dir"`);
   } catch (e) {
     // Punkt 6 (Auftrag): klare Fehlermeldung, kein Absturz des Prozesses -
     // der naechste Versuch kommt planmaessig beim naechsten Intervall.
     fehler(`[board-import] Fehlgeschlagen: ${e.message} - naechster Versuch erst wieder in ${live.boardImportIntervallMinuten ?? 30} Minuten (kein sofortiger Retry).`);
+    dbMod.boardImportStatusSetzen(conn, `fehler: ${e.message}`);
   } finally {
     // IMMER setzen, auch bei Fehler - verhindert, dass ein dauerhaft nicht
     // erreichbares Board (falsche URL, Pinterest blockt) im Minutentakt
@@ -1157,10 +1162,34 @@ async function boardImportDurchfuehren(conn, live) {
 async function boardImportSchleife() {
   const conn = dbMod.oeffneDatenbank();
   log('[board-import] Hintergrund-Job gestartet (eigener, von Suche/Kette unabhaengiger Rhythmus).');
+  // Ein beim letzten Prozessende haengengebliebenes "laeuft" wuerde den Knopf
+  // sonst dauerhaft sperren (409 "laeuft bereits").
+  if (dbMod.boardImportStatus(conn).status === 'laeuft') dbMod.boardImportStatusSetzen(conn, 'fehler: unterbrochen (Neustart) - bitte nochmal klicken');
+  let letzteAutoPruefung = 0;
   while (true) {
-    await warte(60000);
+    // 2026-12-22: alle 5s nach einem Knopfdruck schauen (billiger DB-Lesezugriff),
+    // die Automatik selbst wird weiterhin nur einmal pro Minute geprueft.
+    await warte(5000);
     try {
       const live = liveEinstellungen();
+      // Knopf "Board jetzt abholen" (Nutzer-Vorgabe 2026-12-22): laeuft sofort,
+      // unabhaengig vom Intervall und vom Schleifenwaechter (dieser Pfad oeffnet
+      // keinen Browser und ruft keine Pinterest-Web-App-Seite auf, nur RSS +
+      // Bild-CDN). Eine aktive Pinterest-Sperre gilt weiter.
+      if (dbMod.boardImportAnforderungAbholen(conn)) {
+        if (dbMod.pinterestSperrStatus(conn).gesperrt) {
+          dbMod.boardImportStatusSetzen(conn, 'nicht gestartet: Pinterest-Zugriff ist gesperrt');
+          continue;
+        }
+        dbMod.boardImportStatusSetzen(conn, 'laeuft');
+        await boardImportDurchfuehren(conn, live);
+        continue;
+      }
+      if (Date.now() - letzteAutoPruefung < 60000) continue;
+      letzteAutoPruefung = Date.now();
+      // Automatik nur noch, wenn ausdruecklich eingeschaltet (Nutzer-Vorgabe
+      // 2026-12-22: "nur noch ueber den Knopf") - Standard aus.
+      if (live.boardImportAutomatisch !== true) continue;
       if (live.boardImportAktiv === false) continue;
       // Dieselbe Notbremse wie der normale Sammler, defensiv auch hier
       // beachtet - obwohl dieser Pfad selbst keinen einzigen

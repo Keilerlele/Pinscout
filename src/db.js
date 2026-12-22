@@ -250,6 +250,14 @@ function migrationenAnwenden(db) {
   if (!vorhandeneSteuerungSpalten.includes('letzter_board_import_am')) {
     db.exec(`ALTER TABLE laufsteuerung ADD COLUMN letzter_board_import_am TEXT`);
   }
+  // Board-Import per Knopf (2026-12-22): Anforderung aus der Oberflaeche +
+  // Klartext-Status fuer die Rueckmeldung ("laeuft", "fertig: 3 neue").
+  if (!vorhandeneSteuerungSpalten.includes('board_import_angefordert')) {
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN board_import_angefordert INTEGER DEFAULT 0`);
+  }
+  if (!vorhandeneSteuerungSpalten.includes('board_import_status')) {
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN board_import_status TEXT`);
+  }
   // Punkt 5 (2026-10-13, Nutzer-Vorgabe nach dem DRITTEN unkontrollierten
   // Loop-Vorfall): allgemeine Waechter, UNABHAENGIG von der jeweiligen
   // Ursache - siehe waechter.js. Feste Stunden-/Minuten-Eimer (wie
@@ -650,6 +658,23 @@ function pinterestEntsperren(db) {
 // nicht erreichbares Board nicht im Minutentakt erneut versucht wird.
 function letzterBoardImportAm(db) {
   return db.prepare(`SELECT letzter_board_import_am FROM laufsteuerung WHERE id = 1`).get()?.letzter_board_import_am ?? null;
+}
+
+// Board-Import per Knopf (2026-12-22)
+function boardImportAnfordern(db) {
+  db.prepare(`UPDATE laufsteuerung SET board_import_angefordert = 1, board_import_status = ? WHERE id = 1`).run('angefordert');
+}
+// Liest UND loescht die Anforderung in einem Schritt (kein Doppel-Lauf).
+function boardImportAnforderungAbholen(db) {
+  const r = db.prepare(`UPDATE laufsteuerung SET board_import_angefordert = 0 WHERE id = 1 AND board_import_angefordert = 1`).run();
+  return r.changes > 0;
+}
+function boardImportStatusSetzen(db, text) {
+  db.prepare(`UPDATE laufsteuerung SET board_import_status = ? WHERE id = 1`).run(text);
+}
+function boardImportStatus(db) {
+  const row = db.prepare(`SELECT board_import_angefordert, board_import_status, letzter_board_import_am FROM laufsteuerung WHERE id = 1`).get() || {};
+  return { angefordert: row.board_import_angefordert === 1, status: row.board_import_status ?? null, zuletzt: row.letzter_board_import_am ?? null };
 }
 
 function boardImportZeitpunktSetzen(db) {
@@ -1403,6 +1428,10 @@ module.exports = {
   pinterestSperrStatus,
   letzterBoardImportAm,
   boardImportZeitpunktSetzen,
+  boardImportAnfordern,
+  boardImportAnforderungAbholen,
+  boardImportStatusSetzen,
+  boardImportStatus,
   pinExistiert,
   seitenaufrufZaehlen,
   seitenaufrufeHeute,
