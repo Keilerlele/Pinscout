@@ -1183,4 +1183,3 @@ aufklappt und ins Blickfeld scrollt.
   geschaetzte Kosten nennen und auf explizites OK warten, bevor der
   erneute Vision-Durchlauf (= echte API-Kosten) angestossen wird.
 
-<!-- Autodeploy-Test 2026-12-22: nur ein Kommentar, keine Code-Aenderung -->
