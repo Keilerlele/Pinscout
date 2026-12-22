@@ -1112,6 +1112,21 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     Automatik. Getestet: SQL der Abhol-Funktion, Oberflaeche per Playwright
     gegen eine statische Kopie mit gemockten Antworten. Nicht live.
 
+30. **Bilderkennung auf Claude Haiku 5.5 umgestellt (2026-12-22, Nutzer-
+    Vorgabe).** Haiku 4.5 hat Bildtext oft uebersehen (Pins faelschlich unter
+    "Ohne Text"). `src/klassifizierung.js`: `VISION_MODELL='claude-haiku-5-5'`
+    (laut Preisliste $0.10/$0.50 pro Mio. Tokens statt $1/$5), `max_tokens`
+    4000 (Denken zaehlt mit). Rueckfall: wird Haiku 5.5 mit HTTP 400/404
+    abgelehnt, wird derselbe Aufruf einmal mit `VISION_MODELL_ALT`
+    (Haiku 4.5, max_tokens 500) wiederholt und ins Fehlerlog geschrieben.
+    `jsonAusAntwortZiehen()` nimmt zusaetzlich das erste `{...}`, falls das
+    Modell Text drumherum schreibt. Neuer Knopf unter "Ohne Text": "🔁 Alle
+    mit neuem Modell nochmal pruefen" -> `POST /api/ohne-text/neu-pruefen`
+    -> `db.ohneTextNeuPruefen()` (status='vorgemerkt', tags_json=NULL,
+    vision_versuche=0, punkte=NULL fuer alle `ohne_text`-Pins mit Datei) -
+    `pinsFuerVision()` holt sie im naechsten Zyklus normal ab. Nicht live
+    gegen die API getestet (SQL + JSON-Extraktion isoliert geprueft).
+
 ## Weboberflaeche (`public/index.html`)
 
 Standard-Einstieg ist der **Durchgeh-Modus** (`durchgehenStarten()`, ein Pin

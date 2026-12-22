@@ -983,6 +983,15 @@ function pinOhneTextZurueckholen(db, pinId) {
   db.prepare(`UPDATE pins SET status = 'vorgemerkt', punkte_vorlaeufig = 1 WHERE pin_id = ? AND status = 'ohne_text'`).run(pinId);
 }
 
+// 2026-12-22: alle "Ohne Text"-Pins nochmal durch die Bilderkennung schicken
+// (neues Modell). tags_json=NULL + vision_versuche=0 -> pinsFuerVision()
+// greift sie im naechsten vision.js-Zyklus ganz normal wieder auf; findet das
+// Modell wieder zu wenig Text, landen sie wieder unter "Ohne Text".
+function ohneTextNeuPruefen(db) {
+  return db.prepare(`UPDATE pins SET status = 'vorgemerkt', tags_json = NULL, vision_versuche = 0, punkte = NULL
+    WHERE status = 'ohne_text' AND dateipfad IS NOT NULL`).run().changes;
+}
+
 // Erfolgreiche Klassifizierung: alle gespiegelten Spalten + volles JSON in
 // tags_json. status wird von Teil 2 (Aussortieren) vorgegeben - entweder
 // 'kein_meme' oder unveraendert 'vorgemerkt' (Endbewertung/Ablage folgen erst
@@ -1397,6 +1406,7 @@ module.exports = {
   pinsFuerVision,
   pinOhneBildSetzen,
   pinsOhneText,
+  ohneTextNeuPruefen,
   pinOhneTextZurueckholen,
   visionErgebnisSpeichern,
   visionVersuchFehlgeschlagen,

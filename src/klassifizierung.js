@@ -7,7 +7,13 @@ const path = require('path');
 
 // Haiku-Klasse, aktuelle Version (Stand dieses Baus) - klein und guenstig,
 // fuer eine einfache Bild-Klassifizierung voellig ausreichend.
-const VISION_MODELL = 'claude-haiku-4-5-20251001';
+const VISION_MODELL_ALT = 'claude-haiku-4-5-20251001';
+// 2026-12-22 (Nutzer-Vorgabe): Umstellung auf Haiku 5.5 - Haiku 4.5 hat Bildtext
+// oft uebersehen (Pins landeten faelschlich unter "Ohne Text"), Haiku 5.5 ist
+// staerker UND ~10x guenstiger ($0.10/$0.50 statt $1/$5 pro Mio. Tokens).
+// Haiku 4.5 bleibt als automatischer Rueckfall (siehe einzelnerApiAufruf), falls
+// das neue Modell mit einem Modell-Fehler abgelehnt wird.
+const VISION_MODELL = 'claude-haiku-5-5';
 
 const PROMPT = `Du bekommst ein Bild von Pinterest, das als Meme fuer einen deutschsprachigen YouTube-Shorts-Kanal infrage kommt.
 
@@ -42,7 +48,15 @@ function mimeVonEndung(dateiPfad) {
 // das hier abstreifen, bevor JSON.parse versucht wird.
 function jsonAusAntwortZiehen(text) {
   const ohneFences = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
-  return JSON.parse(ohneFences);
+  try {
+    return JSON.parse(ohneFences);
+  } catch (e) {
+    // 2026-12-22: Rueckfall - erstes {...} aus der Antwort, falls das Modell
+    // doch einen Satz davor/danach schreibt.
+    const a = ohneFences.indexOf('{'), b = ohneFences.lastIndexOf('}');
+    if (a >= 0 && b > a) return JSON.parse(ohneFences.slice(a, b + 1));
+    throw e;
+  }
 }
 
 // Reiner Netzwerk-Aufruf, gibt den rohen Antworttext zurueck (noch nicht als
@@ -50,6 +64,24 @@ function jsonAusAntwortZiehen(text) {
 // Wiederholung - dafuer ist die aeussere vision_versuche-Zaehlung da (max. 3
 // komplette Versuche ueber mehrere Programmzyklen, siehe db.pinsFuerVision).
 async function einzelnerApiAufruf(base64Bild, mimeType, apiKey) {
+  try {
+    return await einzelnerApiAufrufMitModell(base64Bild, mimeType, apiKey, VISION_MODELL, 4000);
+  } catch (e) {
+    // Nur bei einer Ablehnung, die nach Modell-Problem aussieht (unbekanntes
+    // Modell/Parameter), einmal mit dem bisherigen Modell - Netzwerk-/
+    // Ueberlast-Fehler werfen wie bisher sofort durch.
+    if (e.status === 400 || e.status === 404) {
+      console.error(`[vision] ${VISION_MODELL} abgelehnt (${e.message}) - Rueckfall auf ${VISION_MODELL_ALT}.`);
+      return await einzelnerApiAufrufMitModell(base64Bild, mimeType, apiKey, VISION_MODELL_ALT, 500);
+    }
+    throw e;
+  }
+}
+
+// max_tokens fuer Haiku 5.5 grosszuegig (4000): das Modell kann vor der
+// Antwort nachdenken, das zaehlt gegen max_tokens - mit den alten 500 waere
+// die JSON-Antwort sonst evtl. abgeschnitten.
+async function einzelnerApiAufrufMitModell(base64Bild, mimeType, apiKey, modell, maxTokens) {
   const antwort = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -58,8 +90,8 @@ async function einzelnerApiAufruf(base64Bild, mimeType, apiKey) {
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
-      model: VISION_MODELL,
-      max_tokens: 500,
+      model: modell,
+      max_tokens: maxTokens,
       messages: [{
         role: 'user',
         content: [
@@ -71,10 +103,13 @@ async function einzelnerApiAufruf(base64Bild, mimeType, apiKey) {
   });
   if (!antwort.ok) {
     const fehlertext = await antwort.text().catch(() => '');
-    throw new Error(`Anthropic-API HTTP ${antwort.status}: ${fehlertext.slice(0, 200)}`);
+    const err = new Error(`Anthropic-API HTTP ${antwort.status} (${modell}): ${fehlertext.slice(0, 200)}`);
+    err.status = antwort.status;
+    throw err;
   }
   const json = await antwort.json();
-  return json.content?.map((c) => c.text || '').join('') || '';
+  // Nur Text-Bloecke (Denk-Bloecke haben kein .text) - unveraendert.
+  return json.content?.map((c) => (c.type === 'text' || c.type == null ? (c.text || '') : '')).join('') || '';
 }
 
 // Ein Bild klassifizieren. Wiederholung gilt EXPLIZIT nur fuer "kein

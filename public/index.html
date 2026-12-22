@@ -279,6 +279,7 @@
       <div class="st-erw-inhalt" id="st_erw_inhalt" style="display:none">
         <div class="st-block st-block-voll">
           <h3>Ohne Text <span class="st-dim">(wegen zu wenig echtem Text aussortiert, nicht gelöscht)</span></h3>
+          <button id="st_ohne_text_neu" class="st-btn-klein" title="Schickt alle Pins hier nochmal durch die Bilderkennung (neues Modell). Pins mit erkanntem Text gehen in die Durchsicht, der Rest landet wieder hier.">🔁 Alle mit neuem Modell nochmal prüfen</button>
           <div id="st_ohne_text" class="st-dim">Lade...</div>
         </div>
         <div class="st-block st-block-voll">
@@ -1771,6 +1772,15 @@ async function ohneTextLaden() {
       <button class="st-btn-klein" onclick="ohneTextZurueckholen('${m.pin_id}')">↩ Zurück in die Durchsicht</button>
     </div>`).join('');
 }
+
+document.getElementById('st_ohne_text_neu').addEventListener('click', async () => {
+  if (!confirm('Alle "Ohne Text"-Pins nochmal durch die Bilderkennung schicken?')) return;
+  try {
+    const d = await apiPost('/api/ohne-text/neu-pruefen', {});
+    toastZeigen(`${d.anzahl} Pin(s) werden neu geprüft - Ergebnis nach ein paar Minuten (Durchsicht bzw. wieder hier).`, () => {});
+    ohneTextLaden();
+  } catch (e) { alert('Fehler: ' + e.message); }
+});
 
 async function ohneTextZurueckholen(pinId) {
   await apiPost(`/api/meme/${encodeURIComponent(pinId)}/ohne-text-zurueckholen`, {});

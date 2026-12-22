@@ -503,6 +503,10 @@ app.get('/api/ohne-text', (req, res) => {
   res.json({ memes: dbMod.pinsOhneText(conn).map(memeFuersFrontendFormen) });
 });
 
+app.post('/api/ohne-text/neu-pruefen', (req, res) => {
+  res.json({ ok: true, anzahl: dbMod.ohneTextNeuPruefen(conn) });
+});
+
 app.post('/api/meme/:id/ohne-text-zurueckholen', (req, res) => {
   dbMod.pinOhneTextZurueckholen(conn, req.params.id);
   res.json({ ok: true });
