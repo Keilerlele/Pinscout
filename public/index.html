@@ -139,6 +139,12 @@
   .zd-crop-box img { display: block; max-width: 100%; max-height: 55vh; width: auto; height: auto; border-radius: 6px; }
   .zd-crop-rahmen { position: absolute; box-sizing: border-box; border: 2px solid var(--sky); box-shadow: 0 0 0 2000px rgba(0,0,0,.6); cursor: move; }
   .zd-crop-griff { position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; background: var(--sky); border-radius: 3px; cursor: nwse-resize; }
+  /* 2026-12-22: Anfasser an allen vier Ecken, groesser greifbar */
+  .zd-crop-ecke { position: absolute; width: 18px; height: 18px; background: var(--sky); border-radius: 4px; }
+  .zd-crop-ecke[data-ecke="nw"] { left: -9px; top: -9px; cursor: nwse-resize; }
+  .zd-crop-ecke[data-ecke="ne"] { right: -9px; top: -9px; cursor: nesw-resize; }
+  .zd-crop-ecke[data-ecke="sw"] { left: -9px; bottom: -9px; cursor: nesw-resize; }
+  .zd-crop-box img { cursor: crosshair; -webkit-user-drag: none; user-select: none; }
   .zd-eigenes-wrap { margin: 10px 0; border: 2px dashed var(--line); border-radius: 8px; padding: 16px; text-align: center; }
   .zd-eigenes-wrap img { max-width: 100%; max-height: 160px; border-radius: 6px; margin-top: 8px; display: block; margin-left: auto; margin-right: auto; }
 
@@ -350,12 +356,13 @@
       <button type="button" class="zd-schalter-btn" data-bild="eigenes">E Eigenes Bild</button>
       <button type="button" class="zd-schalter-btn" data-bild="keins">K Kein Bild</button>
     </div>
+    <label class="zd-hinweis st-dim" id="zd_ohnetext_wrap" style="display:none;margin:4px 0 8px"><input type="checkbox" id="zd_ohnetext"> + Bild ohne Text dazu (O) – nur nötig für Text-Boxen auf Fotos</label>
 
     <div class="zd-crop-wrap" id="zd_crop_wrap" style="display:none">
       <label class="zd-hinweis st-dim"><input type="checkbox" id="zd_crop_frei"> freies Format</label>
       <div class="zd-crop-box" id="zd_crop_box">
-        <img id="zd_crop_img" src="" alt="">
-        <div class="zd-crop-rahmen" id="zd_crop_rahmen"><div class="zd-crop-griff" id="zd_crop_griff"></div></div>
+        <img id="zd_crop_img" src="" alt="" draggable="false">
+        <div class="zd-crop-rahmen" id="zd_crop_rahmen"><div class="zd-crop-griff" id="zd_crop_griff"></div><div class="zd-crop-ecke" data-ecke="nw"></div><div class="zd-crop-ecke" data-ecke="ne"></div><div class="zd-crop-ecke" data-ecke="sw"></div></div>
       </div>
     </div>
 
@@ -853,6 +860,7 @@ async function zdOeffnen(meme, herkunft) {
   document.getElementById('zd_stufe').value = meme.punkte ?? 5;
   document.getElementById('zd_crop_img').src = '/bild/' + encodeURIComponent(meme.pin_id);
   document.getElementById('zd_crop_frei').checked = false;
+  document.getElementById('zd_ohnetext').checked = false;
   document.getElementById('zd_eigenes_preview').style.display = 'none';
   document.getElementById('zd_eigenes_hinweis').textContent = 'Bild hier reinziehen oder mit Strg+V einfügen …';
   document.getElementById('zd_text').style.display = 'none';
@@ -956,7 +964,7 @@ document.getElementById('zd_stufe').addEventListener('focus', (e) => e.target.se
 document.getElementById('zd_suche').addEventListener('input', zdKandidatenAktualisieren);
 document.getElementById('zd_schliessen').addEventListener('click', zdSchliessen);
 document.getElementById('zuordnendlg').addEventListener('click', (e) => {
-  if (e.target.id === 'zuordnendlg') { zdSchliessen(); return; } // Klick auf den Hintergrund
+  if (e.target.id === 'zuordnendlg') { if (ZD_CROP_GERADE_GEZOGEN) return; zdSchliessen(); return; } // Klick auf den Hintergrund
   // Auftrag 2026-12-16: Layout-/Bild-Knoepfe auch per Maus bedienbar (gleiche
   // Funktionen wie die Tastenkuerzel T/D/S/G/A/E/K).
   const layoutBtn = e.target.closest('[data-layout]');
@@ -1057,6 +1065,9 @@ function zdLayoutBildRendern() {
   document.getElementById('zd_crop_wrap').style.display = ZD.bildModus === 'ausschneiden' ? 'block' : 'none';
   document.getElementById('zd_eigenes_wrap').style.display = ZD.bildModus === 'eigenes' ? 'block' : 'none';
   if (ZD.bildModus === 'ausschneiden') zdCropSicherstellen();
+  // Standard + Generieren (2026-12-22): "ohne Text" nur noch auf Wunsch.
+  document.getElementById('zd_ohnetext_wrap').style.display =
+    ((ZD.layout === 'standard' || !ZD.layout) && ZD.bildModus === 'generieren') ? 'block' : 'none';
 }
 
 // Ausschneide-Rahmen: Rechteck in Prozent der angezeigten Bildflaeche
@@ -1069,8 +1080,16 @@ function zdCropStandardRechteck(ratio) {
   if (ratio >= 1) { w = 80; h = 80 / ratio; } else { h = 80; w = 80 * ratio; }
   return { x: (100 - w) / 2, y: (100 - h) / 2, w, h };
 }
+// Der Rahmen rechnet in Prozent der Bildflaeche - die ist meist nicht
+// quadratisch, deshalb muss das Pixel-Verhaeltnis (1:1 / 3:4) umgerechnet
+// werden (vorher wurde w%=h% gesetzt = falsches Format, 2026-12-22).
+function zdVerhaeltnisInProzent() {
+  const img = document.getElementById('zd_crop_img');
+  const nw = img.naturalWidth, nh = img.naturalHeight;
+  return (nw && nh) ? zdAktuellesVerhaeltnis() * nh / nw : zdAktuellesVerhaeltnis();
+}
 function zdCropSicherstellen() {
-  const ratio = zdAktuellesVerhaeltnis();
+  const ratio = zdVerhaeltnisInProzent();
   const frei = document.getElementById('zd_crop_frei').checked;
   if (!ZD.crop || (!frei && ZD.cropRatioFuer !== ratio)) {
     ZD.crop = zdCropStandardRechteck(ratio);
@@ -1112,7 +1131,7 @@ document.addEventListener('mousemove', (e) => {
     ZD.crop.w = Math.max(5, Math.min(100 - startRect.x, startRect.w + dxPct));
     ZD.crop.h = Math.max(5, Math.min(100 - startRect.y, startRect.h + dyPct));
   } else {
-    const ratio = zdAktuellesVerhaeltnis();
+    const ratio = zdVerhaeltnisInProzent();
     let w = Math.max(10, Math.min(100 - startRect.x, startRect.w + dxPct));
     let h = w / ratio;
     if (startRect.y + h > 100) { h = 100 - startRect.y; w = h * ratio; }
@@ -1120,7 +1139,51 @@ document.addEventListener('mousemove', (e) => {
   }
   zdCropRahmenZeichnen();
 });
-document.addEventListener('mouseup', () => { ZD_CROP_DRAG = null; });
+document.addEventListener('mouseup', () => {
+  // Nach einem Zug, der ausserhalb des Dialogs losgelassen wird, landet der
+  // folgende "click" auf dem Dialog-Hintergrund und haette ihn geschlossen.
+  if (ZD_CROP_DRAG) { ZD_CROP_GERADE_GEZOGEN = true; setTimeout(() => { ZD_CROP_GERADE_GEZOGEN = false; }, 0); }
+  ZD_CROP_DRAG = null;
+});
+// 2026-12-22: Ziehen an jeder Ecke (gegenueberliegende Ecke bleibt stehen),
+// und Klick ins Bild ausserhalb des Rahmens setzt den Rahmen dorthin und
+// zieht ihn direkt weiter.
+let ZD_CROP_GERADE_GEZOGEN = false;
+document.querySelectorAll('#zd_crop_rahmen .zd-crop-ecke').forEach((el) => el.addEventListener('mousedown', (e) => {
+  e.preventDefault(); e.stopPropagation();
+  ZD_CROP_DRAG = { modus: 'ecke', ecke: el.dataset.ecke, startX: e.clientX, startY: e.clientY, startRect: { ...ZD.crop }, boxRect: document.getElementById('zd_crop_box').getBoundingClientRect() };
+}));
+document.getElementById('zd_crop_img').addEventListener('load', () => {
+  if (ZD.bildModus === 'ausschneiden' && !document.getElementById('zd_crop_frei').checked) { ZD.crop = null; zdCropSicherstellen(); }
+});
+document.getElementById('zd_crop_img').addEventListener('mousedown', (e) => {
+  if (!ZD.crop) return;
+  e.preventDefault();
+  const boxRect = document.getElementById('zd_crop_box').getBoundingClientRect();
+  const px = (e.clientX - boxRect.left) / boxRect.width * 100, py = (e.clientY - boxRect.top) / boxRect.height * 100;
+  ZD.crop.x = Math.max(0, Math.min(100 - ZD.crop.w, px - ZD.crop.w / 2));
+  ZD.crop.y = Math.max(0, Math.min(100 - ZD.crop.h, py - ZD.crop.h / 2));
+  zdCropRahmenZeichnen();
+  ZD_CROP_DRAG = { modus: 'verschieben', startX: e.clientX, startY: e.clientY, startRect: { ...ZD.crop }, boxRect };
+});
+document.addEventListener('mousemove', (e) => {
+  if (!ZD_CROP_DRAG || ZD_CROP_DRAG.modus !== 'ecke' || !ZD.crop) return;
+  const { ecke, startX, startY, startRect: o, boxRect } = ZD_CROP_DRAG;
+  const dx = (e.clientX - startX) / boxRect.width * 100, dy = (e.clientY - startY) / boxRect.height * 100;
+  const links = ecke.includes('w'), oben = ecke.includes('n');
+  const ankerX = links ? o.x + o.w : o.x, ankerY = oben ? o.y + o.h : o.y;
+  const maxW = links ? ankerX : 100 - ankerX, maxH = oben ? ankerY : 100 - ankerY;
+  let w = Math.max(5, Math.min(maxW, o.w + (links ? -dx : dx)));
+  let h = Math.max(5, Math.min(maxH, o.h + (oben ? -dy : dy)));
+  if (!document.getElementById('zd_crop_frei').checked) {
+    // Verhaeltnis in Prozent der Bildflaeche umrechnen (Box ist nicht quadratisch)
+    const r = zdVerhaeltnisInProzent();
+    h = w / r;
+    if (h > maxH) { h = maxH; w = h * r; }
+  }
+  ZD.crop = { x: links ? ankerX - w : ankerX, y: oben ? ankerY - h : ankerY, w, h };
+  zdCropRahmenZeichnen();
+});
 
 // Schneidet das ORIGINAL-Pinbild (selber Ursprung /bild/:id, Canvas bleibt
 // dadurch unbefleckt) serverfrei im Browser zu - Ergebnis ist eine
@@ -1187,6 +1250,7 @@ function zdVorabBauen() {
   const v = {};
   if (ZD.layout) v.layout = ZD.layout;
   if (ZD.bildModus === 'generieren') v.bild = 'generieren';
+  if (ZD.bildModus === 'generieren' && (!ZD.layout || ZD.layout === 'standard') && document.getElementById('zd_ohnetext').checked) v.ohneTextDazu = true;
   else if (ZD.bildModus === 'ausschneiden' && ZD.crop) { v.bild = 'eigenes'; v.bildOhneText = zdCropDatenUrlErzeugen(); }
   else if (ZD.bildModus === 'eigenes' && ZD.eigenesBildDataUrl) { v.bild = 'eigenes'; v.bildOhneText = ZD.eigenesBildDataUrl; }
   else if (ZD.bildModus === 'keins') v.bild = 'keins';
@@ -1332,6 +1396,9 @@ document.addEventListener('keydown', (e) => {
       if (taste === 'a') { zdBildModusSetzen('ausschneiden'); e.preventDefault(); return; }
       if (taste === 'e') { zdBildModusSetzen('eigenes'); e.preventDefault(); return; }
       if (taste === 'k') { zdBildModusSetzen('keins'); e.preventDefault(); return; }
+      if (taste === 'o' && document.getElementById('zd_ohnetext_wrap').style.display !== 'none') {
+        const c = document.getElementById('zd_ohnetext'); c.checked = !c.checked; e.preventDefault(); return;
+      }
     }
     return;
   }

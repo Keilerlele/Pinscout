@@ -69,7 +69,10 @@ function memetoolAuthHeader() {
 
 const conn = dbMod.oeffneDatenbank();
 const app = express();
-app.use(express.json());
+// Limit 60mb (2026-12-22): "Ausschneiden"/"Eigenes Bild" im Zuordnen-Dialog
+// schicken das Bild als data:-URL mit - der Express-Standard (100kb) lehnte
+// das mit HTTP 413 ab. Gleiches Limit wie memetool selbst.
+app.use(express.json({ limit: '60mb' }));
 
 // ============================================================
 // HTTP Basic Auth - ALLERERSTE Middleware, vor jeder Route und vor der

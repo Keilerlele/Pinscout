@@ -1044,6 +1044,28 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     `public/index.html` wird wie immer direkt von der Platte ausgeliefert,
     kein Neustart noetig).
 
+26. **Zuordnen-Dialog: HTTP 413 beim Speichern + Ausschneide-Rahmen
+    (2026-12-22, umgesetzt aus einer claude.ai-Sitzung ueber GitHub).**
+    - `web.js`: `express.json({limit:'60mb'})` - "Ausschneiden"/"Eigenes
+      Bild" schicken das Bild als data:-URL, der Express-Standard (100kb)
+      lehnte jeden Zuordnen-Aufruf damit ab (Fehler "HTTP 413").
+    - Rahmen: Anfasser an allen vier Ecken (`.zd-crop-ecke`, Modus `'ecke'`,
+      gegenueberliegende Ecke bleibt stehen), Klick ins Bild ausserhalb des
+      Rahmens setzt ihn dorthin und zieht direkt weiter. Wird ein Zug
+      ausserhalb des Dialogs losgelassen, schliesst der folgende Klick auf
+      den Hintergrund den Dialog nicht mehr (`ZD_CROP_GERADE_GEZOGEN`).
+    - Festes Verhaeltnis (1:1/3:4) wird jetzt ueber die Bildgroesse in
+      Prozent der Bildflaeche umgerechnet (`zdVerhaeltnisInProzent()`) -
+      vorher galt w%=h%, also bei nicht quadratischen Bildern ein falsches
+      Format. Rahmen wird nach dem Laden des Bildes neu zentriert.
+    - Standard + Generieren: Haken "+ Bild ohne Text dazu" (Taste O,
+      `#zd_ohnetext`) -> `vorab.ohneTextDazu:true`. Ohne Haken erzeugt
+      memetool nur noch das Bild mit Text (memetool Feste Regel #61).
+    Getestet per Playwright gegen eine statische Kopie der Seite (1:1-Rahmen
+    in Pixeln, Ecke nw, Bildklick+Zug mit Loslassen ausserhalb -> Dialog
+    bleibt offen, Haken/Taste O im vorab-Objekt). Nicht live mit echtem
+    Zuordnen getestet.
+
 ## Weboberflaeche (`public/index.html`)
 
 Standard-Einstieg ist der **Durchgeh-Modus** (`durchgehenStarten()`, ein Pin
