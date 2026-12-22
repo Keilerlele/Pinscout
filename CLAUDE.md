@@ -1182,3 +1182,5 @@ aufklappt und ins Blickfeld scrollt.
   aussortiert=0`) - am 2026-10-07 waren das 10 Pins. Vorher Anzahl +
   geschaetzte Kosten nennen und auf explizites OK warten, bevor der
   erneute Vision-Durchlauf (= echte API-Kosten) angestossen wird.
+
+<!-- Autodeploy-Test 2026-12-22: nur ein Kommentar, keine Code-Aenderung -->
