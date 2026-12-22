@@ -1380,3 +1380,5 @@ haupt().catch((e) => {
 boardImportSchleife().catch((e) => {
   fehler(`[board-import] Hintergrund-Job unerwartet beendet: ${e.message}\n${e.stack}`);
 });
+
+// Autodeploy-Test 2026-12-22: nur Kommentar, prueft selektiven pm2-Neustart (nur pinscout).
