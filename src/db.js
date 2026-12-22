@@ -746,6 +746,10 @@ function waechterAusloesen(db, grund) {
 }
 function waechterZuruecksetzen(db) {
   db.prepare(`UPDATE laufsteuerung SET waechter_ausgeloest = 0, waechter_grund = NULL, waechter_zeitpunkt = NULL WHERE id = 1`).run();
+  // 2026-12-22: auch die Zaehl-Eimer leeren - sonst zaehlt der naechste Start
+  // in derselben Stunde einfach weiter (11 -> 12) und der Waechter loest sofort
+  // wieder aus, "Zuruecksetzen" war damit innerhalb der Stunde wirkungslos.
+  db.prepare(`UPDATE laufsteuerung SET browser_starts_stunde = 0, laeufe_stunde = 0, fehler_minute = 0 WHERE id = 1`).run();
 }
 function waechterStatus(db) {
   const row = db.prepare(`SELECT waechter_ausgeloest, waechter_grund, waechter_zeitpunkt FROM laufsteuerung WHERE id = 1`).get();

@@ -1087,6 +1087,14 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
       keine angezeigt".
     SQL per sqlite3 mit Testtabellen geprueft; nicht live gegen pins.db.
 
+28. **"Zuruecksetzen" beim Schleifenwaechter war innerhalb der Stunde
+    wirkungslos (2026-12-22).** `waechterZuruecksetzen()` loeschte nur das
+    Stopp-Flag, nicht die Zaehl-Eimer - der naechste Browser-Start zaehlte
+    in derselben Stunde weiter (11 -> 12) und loeste sofort wieder aus. Jetzt
+    werden `browser_starts_stunde`/`laeufe_stunde`/`fehler_minute` mit
+    zurueckgesetzt. Ausloeser am 22.12. vermutlich die abgelaufenen Cookies
+    (jeder Lauf scheiterte an der Anmeldung), nicht live geprueft.
+
 ## Weboberflaeche (`public/index.html`)
 
 Standard-Einstieg ist der **Durchgeh-Modus** (`durchgehenStarten()`, ein Pin
