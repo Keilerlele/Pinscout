@@ -258,6 +258,11 @@ function migrationenAnwenden(db) {
   if (!vorhandeneSteuerungSpalten.includes('board_import_status')) {
     db.exec(`ALTER TABLE laufsteuerung ADD COLUMN board_import_status TEXT`);
   }
+  // Board komplett (angemeldet) gelesen, 2026-12-22 - danach reicht bis zum
+  // naechsten Komplett-Lesen das Lesen der neuesten Pins.
+  if (!vorhandeneSteuerungSpalten.includes('board_voll_gelesen_am')) {
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN board_voll_gelesen_am TEXT`);
+  }
   // Punkt 5 (2026-10-13, Nutzer-Vorgabe nach dem DRITTEN unkontrollierten
   // Loop-Vorfall): allgemeine Waechter, UNABHAENGIG von der jeweiligen
   // Ursache - siehe waechter.js. Feste Stunden-/Minuten-Eimer (wie
@@ -675,6 +680,88 @@ function boardImportStatusSetzen(db, text) {
 function boardImportStatus(db) {
   const row = db.prepare(`SELECT board_import_angefordert, board_import_status, letzter_board_import_am FROM laufsteuerung WHERE id = 1`).get() || {};
   return { angefordert: row.board_import_angefordert === 1, status: row.board_import_status ?? null, zuletzt: row.letzter_board_import_am ?? null };
+}
+
+function boardVollGelesenAm(db) {
+  return db.prepare(`SELECT board_voll_gelesen_am FROM laufsteuerung WHERE id = 1`).get()?.board_voll_gelesen_am ?? null;
+}
+function boardVollGelesenSetzen(db) {
+  db.prepare(`UPDATE laufsteuerung SET board_voll_gelesen_am = ? WHERE id = 1`).run(new Date().toISOString());
+}
+
+// Neue Duplikat-Regel (2026-12-22, Nutzer-Vorgabe): ein Bild-Duplikat
+// (aehnlicher phash) fliegt nur noch raus, wenn das bekannte Bild
+//  - in den letzten `tage` Tagen zugeordnet/als "schon verwendet" markiert
+//    wurde ('benutzt'), oder
+//  - gerade selbst in der Durchsicht liegt bzw. noch verarbeitet wird
+//    ('offen' - sonst laege dasselbe Meme zweimal in der Durchsicht), oder
+//  - aussortiert wurde ('aussortiert' - gilt nur fuer Funde aus Suche/Kette/
+//    Aehnliche, NICHT fuer Board-Pins, die der Nutzer selbst gepinnt hat).
+// Alles andere (laenger her benutzt, frueher als Duplikat/kein Meme/ohne Text
+// verworfen ...) sperrt nicht mehr. allePhashes() bleibt unveraendert stehen.
+function sperrendePhashes(db, tage) {
+  const grenze = new Date(Date.now() - tage * 86400000).toISOString();
+  return db.prepare(`
+    SELECT pin_id, phash,
+      CASE
+        WHEN status = 'angenommen' AND (verwendet = 1 OR schon_verwendet = 1) AND entschieden_am >= @grenze THEN 'benutzt'
+        WHEN status IN ('vorgemerkt', 'wird_geladen') THEN 'offen'
+        WHEN status = 'angenommen' AND verwendet = 0 AND schon_verwendet = 0 AND aussortiert = 0 THEN 'offen'
+        WHEN status = 'angenommen' AND aussortiert = 1 AND verwendet = 0 AND schon_verwendet = 0 THEN 'aussortiert'
+        ELSE NULL
+      END AS grund,
+      quelle
+    FROM pins WHERE phash IS NOT NULL
+  `).all({ grenze }).filter((r) => r.grund);
+}
+
+// Board-Pin, dessen pin_id schon bekannt ist (2026-12-22). Ergebnis:
+//  'neu'      - Zeile zurueckgesetzt, laeuft wie ein frischer Fund durch
+//               (vorher als Duplikat/kein Meme/ohne Text/Sprache/zu wenig
+//               Herzen verworfen oder aussortiert - der Nutzer hat ihn aber
+//               selbst gepinnt; die Duplikat-Pruefung danach entscheidet neu)
+//  'offen'    - liegt schon in der Durchsicht/Verarbeitung (wird als
+//               "von dir" markiert, falls er aus einer anderen Quelle kam)
+//  'benutzt'  - schon zugeordnet/als verwendet markiert: kommt NICHT wieder
+//  'ignoriert'- Video/Werbung/Altbestand
+function boardPinBekanntBehandeln(db, pin) {
+  const row = db.prepare(`SELECT status, quelle, verwendet, schon_verwendet, aussortiert FROM pins WHERE pin_id = ?`).get(pin.pin_id);
+  if (!row) return null;
+  if (['gesammelt', 'wird_geladen', 'vorgemerkt'].includes(row.status)) return 'offen';
+  if (row.status === 'angenommen' && (row.verwendet === 1 || row.schon_verwendet === 1)) return 'benutzt';
+  if (row.status === 'angenommen' && row.aussortiert !== 1) {
+    if (row.quelle !== 'board') db.prepare(`UPDATE pins SET quelle = 'board' WHERE pin_id = ?`).run(pin.pin_id);
+    return 'offen';
+  }
+  if (['ist_video', 'werbung', 'altbestand'].includes(row.status)) return 'ignoriert';
+  db.prepare(`
+    UPDATE pins SET quelle = 'board', suchbegriff = NULL, sprache_begriff = NULL,
+      bild_url = @bild_url, herzen = @herzen, beschreibung = COALESCE(@beschreibung, beschreibung),
+      lauf_id = @lauf_id, status = 'gesammelt', gefunden_am = @jetzt,
+      dateipfad = NULL, phash = NULL, punkte = NULL, punkte_vorlaeufig = 1,
+      tags_json = NULL, vision_versuche = 0, aussortiert = 0, entschieden_am = NULL,
+      sprache_pruefen = 0, keine_herzen = 0, rang_im_lauf = NULL, laufgroesse = NULL
+    WHERE pin_id = @pin_id
+  `).run({
+    pin_id: pin.pin_id, bild_url: pin.bild_url, herzen: pin.herzen ?? null,
+    beschreibung: pin.beschreibung ?? null, lauf_id: pin.lauf_id, jetzt: new Date().toISOString(),
+  });
+  return 'neu';
+}
+
+// Nur lesend: wuerde boardPinBekanntBehandeln den Pin wieder aufnehmen?
+function boardPinWuerdeWiederaufgenommen(db, pinId) {
+  const row = db.prepare(`SELECT status, verwendet, schon_verwendet, aussortiert FROM pins WHERE pin_id = ?`).get(pinId);
+  if (!row) return false;
+  if (['gesammelt', 'wird_geladen', 'vorgemerkt', 'ist_video', 'werbung', 'altbestand'].includes(row.status)) return false;
+  if (row.status === 'angenommen' && (row.verwendet === 1 || row.schon_verwendet === 1 || row.aussortiert !== 1)) return false;
+  return true;
+}
+
+// Doppelt-Treffer gegen einen offenen Pin aus anderer Quelle: der liegt dann
+// als "von dir" in der Durchsicht (2026-12-22).
+function alsBoardMarkieren(db, pinId) {
+  db.prepare(`UPDATE pins SET quelle = 'board' WHERE pin_id = ?`).run(pinId);
 }
 
 function boardImportZeitpunktSetzen(db) {
@@ -1399,6 +1486,12 @@ module.exports = {
   keineHerzenSetzen,
   phashSetzen,
   allePhashes,
+  sperrendePhashes,
+  boardPinBekanntBehandeln,
+  boardPinWuerdeWiederaufgenommen,
+  alsBoardMarkieren,
+  boardVollGelesenAm,
+  boardVollGelesenSetzen,
   doppeltGesehenErhoehen,
   pinHolen,
   anzahlDateienImOrdner,

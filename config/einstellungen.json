@@ -81,5 +81,12 @@
   "webPort": 8090,
   "webBenutzername": "kilian",
   "webPasswort": "turmspringer",
-  "webSeitenGroesse": 40
+  "webSeitenGroesse": 40,
+  "_hinweisDuplikatRegel": "2026-12-22: Ein Bild-Duplikat fliegt nur noch raus, wenn das bekannte Bild in den letzten duplikatSperreTage Tagen zugeordnet wurde, gerade in der Durchsicht liegt oder (bei Suche/Kette/Aehnliche) aussortiert wurde. Board-Pins: frueher verworfene kommen wieder, schon zugeordnete nicht.",
+  "duplikatSperreTage": 21,
+  "_hinweisBoardMitLogin": "2026-12-22: Board-Import liest das Board angemeldet (alle Pins statt nur der ~25 neuesten aus dem RSS-Feed). Komplett alle boardVollLesenTage Tage, sonst nur bis boardScrollsOhneNeues Scrolls ohne Neues. Jeder Scroll zaehlt gegen das Tageslimit. false = nur RSS wie vorher.",
+  "boardMitLoginLesen": true,
+  "boardVollLesenTage": 7,
+  "boardMaxScrolls": 40,
+  "boardScrollsOhneNeues": 2
 }

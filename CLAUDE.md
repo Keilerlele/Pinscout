@@ -1149,6 +1149,34 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     Tageslimit (nur wenn erreicht oder <= 15 uebrig), Pinterest-Sperre und
     "Suchbegriff-Liste leer" (nur wenn zutreffend), Themen-Zeile.
 
+33. **Board angemeldet lesen + neue Duplikat-Regel (2026-12-22, Nutzer-
+    Vorgabe).** Ursache fehlender Board-Memes: der RSS-Feed liefert nur die
+    ~25 neuesten Pins. `boardImportDurchfuehren()` liest jetzt zuerst das
+    Board mit den Cookies (`boardMitBrowserLesen()`, rein lesend, Scroll +
+    Mitschnitt; Pin zaehlt nur, wenn `board.url` zum Board-Pfad passt oder er
+    ohne board-Feld aus einer BoardFeedResource-Antwort kommt; die ersten
+    Pins aus den `__PWS*`-JSON-Skripten im HTML). Komplett alle
+    `boardVollLesenTage` (7) Tage bzw. beim ersten Mal, sonst nur bis
+    `boardScrollsOhneNeues` (2) Scrolls ohne unbekannten Pin, hoechstens
+    `boardMaxScrolls` (40). Jeder Scroll zaehlt gegen das Tageslimit. RSS
+    bleibt Ergaenzung/Rueckfall (Cookies abgelaufen, Tageslimit, Fehler ->
+    Hinweis im Status). `boardMitLoginLesen:false` = nur RSS wie vorher. Der
+    Knopf oeffnet dafuer einen eigenen Browser (zaehlt nicht beim Waechter).
+    **Bekannte Board-Pins** (`db.boardPinBekanntBehandeln()`): frueher
+    verworfene (doppelt, kein Meme, ohne Text, Sprache, Herzen, aussortiert)
+    werden zurueckgesetzt und laufen neu durch; offene werden als "von dir"
+    markiert; schon zugeordnete/"schon verwendet" kommen NICHT wieder.
+    **Duplikat-Regel fuer alle Quellen** (`db.sperrendePhashes()`, ersetzt am
+    Aufrufort `allePhashes()`, das bleibt stehen): ein aehnliches Bild sperrt
+    nur noch, wenn es in den letzten `duplikatSperreTage` (21) Tagen
+    zugeordnet wurde, gerade in der Durchsicht/Verarbeitung liegt, oder
+    (nur fuer Suche/Kette/Aehnliche) aussortiert wurde. Board-Pin trifft
+    offenen Pin anderer Quelle -> der wird "von dir". Bekannte pin_ids aus
+    der Suche werden weiterhin nicht neu aufgenommen. memetool laesst die
+    gleiche Pin-URL ebenfalls nach 21 Tagen wieder zu (memetool #64).
+    Getestet: DB-Funktionen mit Testzeilen, Board-Filter mit Test-JSON. NICHT
+    gegen echtes Pinterest getestet (Projektregel).
+
 ## Weboberflaeche (`public/index.html`)
 
 Standard-Einstieg ist der **Durchgeh-Modus** (`durchgehenStarten()`, ein Pin

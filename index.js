@@ -287,8 +287,16 @@ async function pinHerunterladenUndFinalisieren(conn, pin, bekanntePhashes, log) 
   try {
     const { buffer, hash, endungErzwingen } = await bildHerunterladenUndHashen(pin.bild_url);
     dbMod.phashSetzen(conn, pin.pin_id, hash);
-    const duplikatVon = findeDuplikat(hash, bekanntePhashes, einstellungen.phashHammingSchwelle);
+    // Neue Duplikat-Regel (2026-12-22): bekanntePhashes enthaelt nur noch
+    // sperrende Bilder (db.sperrendePhashes); "aussortiert" sperrt keine
+    // Board-Pins (selbst gepinnt).
+    const vergleich = pin.quelle === 'board' ? bekanntePhashes.filter((b) => b.grund !== 'aussortiert') : bekanntePhashes;
+    const duplikatVon = findeDuplikat(hash, vergleich, einstellungen.phashHammingSchwelle);
     if (duplikatVon) {
+      const treffer = vergleich.find((b) => b.pin_id === duplikatVon);
+      if (pin.quelle === 'board' && treffer && treffer.grund === 'offen' && treffer.quelle !== 'board') {
+        dbMod.alsBoardMarkieren(conn, duplikatVon);
+      }
       dbMod.statusSetzen(conn, pin.pin_id, 'doppelt');
       dbMod.doppeltGesehenErhoehen(conn, duplikatVon);
       return { ok: true, doppelt: true };
@@ -303,7 +311,7 @@ async function pinHerunterladenUndFinalisieren(conn, pin, bekanntePhashes, log) 
     dbMod.statusSetzen(conn, pin.pin_id, 'vorgemerkt', { dateipfad: rohPfad });
     // Im gleichen Batch nachfolgende Pins muessen auch gegen DIESES Bild
     // pruefen koennen, nicht nur gegen den Stand vor dem Batch.
-    bekanntePhashes.push({ pin_id: pin.pin_id, phash: hash });
+    bekanntePhashes.push({ pin_id: pin.pin_id, phash: hash, grund: 'offen', quelle: pin.quelle });
     return { ok: true, doppelt: false };
   } catch (e) {
     // Notbremse (2e): Bild-Downloads laufen per rohem fetch() (bild.js),
@@ -337,7 +345,7 @@ async function batchVerarbeiten({ conn, page, laufId, ebene, zusatzAbbruchFn }) 
 
   let heruntergeladenAnzahl = 0;
   let doppeltAnzahl = 0;
-  const bekanntePhashes = dbMod.allePhashes(conn);
+  const bekanntePhashes = dbMod.sperrendePhashes(conn, einstellungen.duplikatSperreTage ?? 21);
 
   for (const pin of wirdGeladen) {
     pruefeAbbruch(conn);
@@ -441,7 +449,7 @@ async function unterbrocheneDownloadsFortsetzen(conn) {
   const offene = dbMod.pinsInBearbeitung(conn);
   if (!offene.length) return;
   log(`[start] ${offene.length} unterbrochene(r) Download(s) aus einem frueheren Lauf gefunden - werden erneut versucht.`);
-  const bekanntePhashes = dbMod.allePhashes(conn);
+  const bekanntePhashes = dbMod.sperrendePhashes(conn, einstellungen.duplikatSperreTage ?? 21);
   let ok = 0, weiterhinOffen = 0;
   for (const pin of offene) {
     const ergebnis = await pinHerunterladenUndFinalisieren(conn, pin, bekanntePhashes, log);
@@ -1065,6 +1073,97 @@ async function boardBildUrlAufloesen(thumbUrl, log) {
   return thumbUrl;
 }
 
+// ============================================================
+// Board ANGEMELDET lesen (2026-12-22, Nutzer-Vorgabe "bitte alle Memes"):
+// Der RSS-Feed liefert nur die ~25 neuesten Pins - wer mehr pinnt, verliert
+// den Rest. Deshalb oeffnet der Import jetzt das Board mit den Cookies (rein
+// lesend: kein Klick, kein Merken), scrollt es durch und schneidet die
+// Pin-Daten mit (gleiches Prinzip wie die Suche). Beim ersten Mal bzw. alle
+// boardVollLesenTage Tage wird das ganze Board gelesen, sonst nur bis
+// boardScrollsOhneNeues Scrolls hintereinander nichts Neues mehr kommt.
+// Jeder Scroll zaehlt wie ein Seitenaufruf gegen das Tageslimit. Scheitert
+// das (Cookies abgelaufen, Tageslimit, Fehler), laeuft der Import wie
+// bisher nur ueber den RSS-Feed weiter. Ein Sperrverdacht (429) setzt wie
+// ueberall die 24h-Pause.
+//
+// Welche Pins gehoeren zum Board? Die Board-Seite laedt unten auch fremde
+// "Mehr Ideen"-Pins nach. Genommen wird ein Pin nur, wenn sein board.url zum
+// Board-Pfad passt, ODER (falls Pinterest kein board-Feld mitliefert) wenn er
+// aus einer BoardFeedResource-Antwort stammt.
+// NICHT gegen echtes Pinterest getestet (Projektregel) - nur mit Testdaten.
+function boardPfadNormalisieren(u) {
+  try { return decodeURIComponent(new URL(u, 'https://de.pinterest.com').pathname).replace(/\/+$/, '').toLowerCase(); }
+  catch { return String(u || '').replace(/\/+$/, '').toLowerCase(); }
+}
+function boardPinsAusJson(json, boardPfad, ausBoardFeed) {
+  const raus = [];
+  for (const roh of pinsAusJsonZiehen(json)) {
+    const bUrl = roh.board && roh.board.url;
+    const passt = bUrl ? boardPfadNormalisieren(bUrl) === boardPfad : ausBoardFeed;
+    if (passt) raus.push(roh);
+  }
+  return raus;
+}
+
+async function boardMitBrowserLesen(conn, live, boardUrl, istSchonBekanntFn) {
+  const boardPfad = boardPfadNormalisieren(boardUrl);
+  const url = `https://de.pinterest.com${new URL(boardUrl).pathname}`;
+  const zuletztVoll = dbMod.boardVollGelesenAm(conn);
+  const vollLesen = !zuletztVoll || (Date.now() - new Date(zuletztVoll).getTime()) > (live.boardVollLesenTage ?? 7) * 86400000;
+  const maxScrolls = live.boardMaxScrolls ?? 40;
+  const stoppNach = vollLesen ? 4 : (live.boardScrollsOhneNeues ?? 2);
+  const gefunden = new Map(); // pin_id -> pin (normalisiert)
+  let neueImLetztenSchritt = 0;
+  const aufnehmen = (roh) => {
+    const id = String(roh.id);
+    if (gefunden.has(id)) return;
+    const pin = pinNormalisieren(roh, 'board', null, null, null);
+    if (!pin || pin.ist_promoted) return;
+    gefunden.set(id, pin);
+    if (!istSchonBekanntFn(id)) neueImLetztenSchritt++;
+  };
+  const { browser, page } = await browserStarten();
+  try {
+    page.on('response', async (response) => {
+      try {
+        const u = response.url();
+        if (!u.includes('/resource/') || !u.includes('/get/')) return;
+        if (!(response.headers()['content-type'] || '').includes('json')) return;
+        const json = await response.json().catch(() => null);
+        if (json) for (const roh of boardPinsAusJson(json, boardPfad, u.includes('BoardFeedResource'))) aufnehmen(roh);
+      } catch (_) { /* einzelne Antwort unlesbar - egal */ }
+    });
+    await geheZuUndPruefen(page, url, { conn, einstellungen: live, timeout: 30000 });
+    // Die ersten Pins stecken im HTML (Server-Rendering), nicht in einer XHR.
+    const eingebettet = await page.evaluate(() => {
+      const raus = [];
+      for (const el of document.querySelectorAll('script[type="application/json"]')) {
+        if (!/^__PWS/.test(el.id || '')) continue;
+        try { raus.push(JSON.parse(el.textContent)); } catch (_) {}
+      }
+      return raus;
+    }).catch(() => []);
+    for (const json of eingebettet) for (const roh of boardPinsAusJson(json, boardPfad, false)) aufnehmen(roh);
+
+    let ohneNeues = 0;
+    let ohneZuwachs = 0;
+    for (let i = 0; i < maxScrolls && ohneNeues < stoppNach && ohneZuwachs < 4; i++) {
+      neueImLetztenSchritt = 0;
+      const vorher = gefunden.size;
+      scrollSchrittZaehlen(conn, live);
+      await page.mouse.wheel(0, 1800 + Math.random() * 800);
+      await warte(zufaelligeWartezeit(live.scrollPauseMinMs ?? 2500, live.scrollPauseMaxMs ?? 4500));
+      ohneNeues = neueImLetztenSchritt ? 0 : ohneNeues + 1;
+      ohneZuwachs = gefunden.size > vorher ? 0 : ohneZuwachs + 1; // Ende des Boards
+    }
+    if (vollLesen && gefunden.size) dbMod.boardVollGelesenSetzen(conn);
+    log(`[board-import] Board angemeldet gelesen (${vollLesen ? 'komplett' : 'nur Neuestes'}): ${gefunden.size} Pin(s).`);
+    return { pins: [...gefunden.values()], vollLesen };
+  } finally {
+    await browser.close().catch(() => {});
+  }
+}
+
 // EIN Durchlauf: RSS-Feed lesen, pro neuem Pin die groesste erreichbare
 // Bild-Aufloesung aufloesen, dieselbe batchVerarbeiten()-Pipeline wie jede
 // andere Quelle fuer Download+Dedupe (Herzen/Text-Filter werden darin fuer
@@ -1083,49 +1182,101 @@ async function boardImportDurchfuehren(conn, live) {
     return;
   }
   einstellungen = live; // siehe Kommentar oben bei "let einstellungen" - batchVerarbeiten/pinHerunterladenUndFinalisieren lesen diesen Modul-Bezeichner
-  let items;
+  // 2026-12-22: zuerst angemeldet das ganze Board lesen, RSS-Feed nur noch
+  // als Ergaenzung/Rueckfall (siehe boardMitBrowserLesen).
+  let browserPins = [];
+  let browserHinweis = '';
+  if (live.boardMitLoginLesen !== false) {
+    try {
+      const r = await boardMitBrowserLesen(conn, live, url, (id) => dbMod.pinExistiert(conn, id));
+      browserPins = r.pins;
+    } catch (e) {
+      if (e instanceof PinterestGesperrtError) {
+        const stunden = live.sperrstundenBeiVerdacht ?? 24;
+        dbMod.pinterestSperren(conn, stunden * 60, e.message);
+        fehler(`[board-import] Sperrverdacht: ${e.message} - Pinterest-Zugriff ${stunden} h pausiert, Import nur ueber RSS.`);
+        browserHinweis = ' (Pinterest-Sperrverdacht - nur RSS gelesen)';
+      } else if (e instanceof TageslimitErreichtError) {
+        browserHinweis = ' (Tageslimit erreicht - nur die neuesten ~25 gelesen)';
+      } else if (/Anmeldeseite|Cookies/i.test(e.message)) {
+        browserHinweis = ' (Cookies abgelaufen - nur die neuesten ~25 gelesen)';
+      } else {
+        browserHinweis = ` (Board-Seite nicht lesbar: ${e.message} - nur die neuesten ~25 gelesen)`;
+      }
+      fehler(`[board-import] Angemeldetes Lesen fehlgeschlagen: ${e.message}`);
+    }
+  }
+  let items = [];
   try {
     items = await boardRssLaden(url, log);
   } catch (e) {
-    fehler(`[board-import] RSS-Feed fehlgeschlagen: ${e.message} - naechster Versuch erst wieder in ${live.boardImportIntervallMinuten ?? 30} Minuten.`);
-    dbMod.boardImportStatusSetzen(conn, `fehler: Board nicht erreichbar (${e.message})`);
-    dbMod.boardImportZeitpunktSetzen(conn);
-    return;
+    if (!browserPins.length) {
+      fehler(`[board-import] RSS-Feed fehlgeschlagen: ${e.message}`);
+      dbMod.boardImportStatusSetzen(conn, `fehler: Board nicht erreichbar (${e.message})${browserHinweis}`);
+      dbMod.boardImportZeitpunktSetzen(conn);
+      return;
+    }
+    log(`[board-import] RSS-Feed fehlgeschlagen (${e.message}) - reicht, Board wurde angemeldet gelesen.`);
   }
-  // Billige Existenzpruefung VOR jeder Bild-Aufloesung - ein Pin, den wir
-  // (egal aus welcher Quelle) schon kennen, wird nicht erneut angefasst.
-  const neu = items.filter((it) => !dbMod.pinExistiert(conn, it.pinId));
-  if (!neu.length) {
-    log(`[board-import] RSS-Feed: ${items.length} Pin(s) gelistet, alle schon bekannt - nichts zu tun.`);
-    dbMod.boardImportStatusSetzen(conn, `fertig: nichts Neues (${items.length} Pins im Feed, alle schon bekannt)`);
-    dbMod.boardImportZeitpunktSetzen(conn);
-    return;
-  }
-  log(`[board-import] ${neu.length} neue Pin(s) im RSS-Feed.`);
+  const ausBrowser = new Set(browserPins.map((p) => p.pin_id));
+  const rssNurDort = items.filter((it) => !ausBrowser.has(String(it.pinId)));
+  const gesamtGesehen = browserPins.length + rssNurDort.length;
+
   let uebernommen = 0;
-  try {
-    const laufId = neueLaufId('board', null);
+  let wiederaufgenommen = 0;
+  let schonBenutzt = 0;
+  const laufId = neueLaufId('board', null);
+  let laufAngelegt = false;
+  const laufSicherstellen = () => {
+    if (laufAngelegt) return;
     dbMod.laufAnlegen(conn, {
       lauf_id: laufId, quelle: 'board', suchbegriff: null, sprache: null, thema: null,
-      ursprung_beschreibung: url, ziel_anzahl: neu.length,
+      ursprung_beschreibung: url, ziel_anzahl: gesamtGesehen,
     });
-    for (const eintrag of neu) {
-      pruefeAbbruch(conn);
-      const bildUrl = await boardBildUrlAufloesen(eintrag.thumbUrl, log);
-      const pin = {
-        pin_id: eintrag.pinId, quelle: 'board', suchbegriff: null, sprache_begriff: null,
-        bild_url: bildUrl, breite: null, hoehe: null, saves: null, repins: null,
-        // herzen: RSS liefert keine Herzzahl - bleibt null, faellt automatisch
-        // auf "keine Herzen" (Feste Regel 18), KEIN Herz-Filter fuer quelle='board' ohnehin.
-        herzen: null, beschreibung: null, lauf_id: laufId,
-        // ist_video: RSS unterscheidet Bild/Video-Pins nicht - ein Video-Pin
-        // vom Board wuerde hier faelschlich als Bild behandelt (bekommt dann
-        // nur das Vorschaubild). Seltener Randfall, kein Datenverlust (die
-        // Vorschau ist trotzdem ein brauchbares Bild), nicht weiter verfolgt.
-        ist_video: 0, ist_promoted: 0,
-      };
-      if (dbMod.pinEinfuegenFallsNeu(conn, pin)) uebernommen++;
+    laufAngelegt = true;
+  };
+  // Ein Pin aufnehmen: neu -> einfuegen; bekannt -> neue Regel
+  // (dbMod.boardPinBekanntBehandeln: verworfene kommen wieder, benutzte nicht).
+  const aufnehmen = (pin) => {
+    if (!dbMod.pinExistiert(conn, pin.pin_id)) {
+      laufSicherstellen();
+      if (dbMod.pinEinfuegenFallsNeu(conn, { ...pin, lauf_id: laufId })) uebernommen++;
+      return;
     }
+    laufSicherstellen();
+    const ergebnis = dbMod.boardPinBekanntBehandeln(conn, { ...pin, lauf_id: laufId });
+    if (ergebnis === 'neu') wiederaufgenommen++;
+    else if (ergebnis === 'benutzt') schonBenutzt++;
+  };
+  try {
+    for (const pin of browserPins) {
+      pruefeAbbruch(conn);
+      if (pin.ist_video) continue;
+      aufnehmen({ ...pin, quelle: 'board', suchbegriff: null, sprache_begriff: null, ist_promoted: 0 });
+    }
+    for (const eintrag of rssNurDort) {
+      pruefeAbbruch(conn);
+      // Bekannter Pin, der nicht wieder aufgenommen wird: kein Bild aufloesen,
+      // nur ggf. als "von dir" markieren.
+      if (dbMod.pinExistiert(conn, eintrag.pinId) && !dbMod.boardPinWuerdeWiederaufgenommen(conn, String(eintrag.pinId))) {
+        const erg = dbMod.boardPinBekanntBehandeln(conn, { pin_id: String(eintrag.pinId), lauf_id: laufId });
+        if (erg === 'benutzt') schonBenutzt++;
+        continue;
+      }
+      const bildUrl = await boardBildUrlAufloesen(eintrag.thumbUrl, log);
+      aufnehmen({
+        pin_id: String(eintrag.pinId), quelle: 'board', suchbegriff: null, sprache_begriff: null,
+        bild_url: bildUrl, breite: null, hoehe: null, saves: null, repins: null,
+        herzen: null, beschreibung: null, ist_video: 0, ist_promoted: 0,
+      });
+    }
+    if (!uebernommen && !wiederaufgenommen) {
+      if (laufAngelegt) dbMod.laufAbschliessen(conn, laufId, 'fertig');
+      log(`[board-import] ${gesamtGesehen} Pin(s) gesehen, nichts Neues (${schonBenutzt} schon benutzt).`);
+      dbMod.boardImportStatusSetzen(conn, `fertig: nichts Neues (${gesamtGesehen} Pins gelesen, ${schonBenutzt} schon benutzt)${browserHinweis}`);
+      return;
+    }
+    log(`[board-import] ${uebernommen} neue + ${wiederaufgenommen} wieder aufgenommene Pin(s) (${gesamtGesehen} gelesen).`);
     // page:null - fuer quelle='board' NIE dereferenziert (siehe pipeline.js:
     // herzenSicherstellen, ueberspringt die Einzelabfrage fuer board-Pins
     // VOR jedem page-Zugriff), batchVerarbeiten braucht hier also keinen
@@ -1136,8 +1287,9 @@ async function boardImportDurchfuehren(conn, live) {
       `[board-import] Fertig: ${uebernommen} neue Pin(s) uebernommen, ` +
       `${ergebnis.heruntergeladenAnzahl} heruntergeladen (${ergebnis.doppeltAnzahl} Duplikate).`
     );
-    dbMod.boardImportStatusSetzen(conn, `fertig: ${ergebnis.heruntergeladenAnzahl} neue Pin(s) geholt, ${ergebnis.doppeltAnzahl} Duplikat(e) - Bilderkennung laeuft, danach unter "Von dir"`);
+    dbMod.boardImportStatusSetzen(conn, `fertig: ${gesamtGesehen} Pins gelesen, ${ergebnis.heruntergeladenAnzahl} neu geholt${wiederaufgenommen ? ` (davon bis zu ${wiederaufgenommen} frueher verworfene)` : ''}, ${ergebnis.doppeltAnzahl} Duplikat(e) - Bilderkennung laeuft, danach unter "Von dir"${browserHinweis}`);
   } catch (e) {
+    if (laufAngelegt) { try { dbMod.laufAbschliessen(conn, laufId, 'fehler'); } catch (_) {} }
     // Punkt 6 (Auftrag): klare Fehlermeldung, kein Absturz des Prozesses -
     // der naechste Versuch kommt planmaessig beim naechsten Intervall.
     fehler(`[board-import] Fehlgeschlagen: ${e.message} - naechster Versuch erst wieder in ${live.boardImportIntervallMinuten ?? 30} Minuten (kein sofortiger Retry).`);
@@ -1173,9 +1325,10 @@ async function boardImportSchleife() {
     try {
       const live = liveEinstellungen();
       // Knopf "Board jetzt abholen" (Nutzer-Vorgabe 2026-12-22): laeuft sofort,
-      // unabhaengig vom Intervall und vom Schleifenwaechter (dieser Pfad oeffnet
-      // keinen Browser und ruft keine Pinterest-Web-App-Seite auf, nur RSS +
-      // Bild-CDN). Eine aktive Pinterest-Sperre gilt weiter.
+      // unabhaengig vom Intervall und vom Schleifenwaechter. Seit dem Abend
+      // des 22.12. oeffnet er dabei EINEN Browser (Board angemeldet lesen,
+      // siehe boardMitBrowserLesen) - Tageslimit/Sperre gelten dort wie
+      // ueberall. Eine aktive Pinterest-Sperre verhindert den Start.
       if (dbMod.boardImportAnforderungAbholen(conn)) {
         if (dbMod.pinterestSperrStatus(conn).gesperrt) {
           dbMod.boardImportStatusSetzen(conn, 'nicht gestartet: Pinterest-Zugriff ist gesperrt');
