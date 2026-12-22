@@ -182,6 +182,10 @@ function migrationenAnwenden(db) {
     // (bestehende Einzel-"Aehnliche Pins" vs. neue Mehrfach-Hop-Kette) nicht
     // gegenseitig Kandidaten wegnehmen.
     ['ketten_start_benutzt', 'INTEGER DEFAULT 0'],
+    // 2026-12-22: bei status='doppelt' der Pin, dem er gleicht (Anzeige
+    // "Duplikate" unter Erweitert), und "trotzdem in die Durchsicht".
+    ['doppelt_von', 'TEXT'],
+    ['duplikat_ignorieren', 'INTEGER DEFAULT 0'],
   ];
   for (const [name, typ] of neueSpalten) {
     if (!vorhandeneSpalten.includes(name)) {
@@ -756,6 +760,28 @@ function boardPinWuerdeWiederaufgenommen(db, pinId) {
   if (['gesammelt', 'wird_geladen', 'vorgemerkt', 'ist_video', 'werbung', 'altbestand'].includes(row.status)) return false;
   if (row.status === 'angenommen' && (row.verwendet === 1 || row.schon_verwendet === 1 || row.aussortiert !== 1)) return false;
   return true;
+}
+
+// Bereich "Duplikate" unter Erweitert (2026-12-22): neueste zuerst, mit dem
+// Pin, dem das Duplikat gleicht (doppelt_von, erst ab heute gespeichert).
+function pinsDoppelt(db, limit = 150) {
+  return db.prepare(`
+    SELECT p.pin_id, p.quelle, p.suchbegriff, p.bild_url, p.herzen, p.entschieden_am, p.doppelt_von, p.phash,
+      d.pin_id AS d_id, d.quelle AS d_quelle, d.bild_url AS d_bild_url, d.dateipfad AS d_dateipfad,
+      d.status AS d_status, d.verwendet AS d_verwendet, d.schon_verwendet AS d_schon_verwendet,
+      d.aussortiert AS d_aussortiert, d.entschieden_am AS d_entschieden_am
+    FROM pins p LEFT JOIN pins d ON d.pin_id = p.doppelt_von
+    WHERE p.status = 'doppelt'
+    ORDER BY p.entschieden_am DESC LIMIT ?
+  `).all(limit);
+}
+// "Trotzdem in die Durchsicht": neu herunterladen OHNE Duplikat-Pruefung
+// (index.js: boardImportSchleife holt solche Pins alle 5 s ab).
+function pinDoppeltZurueckholen(db, pinId) {
+  return db.prepare(`UPDATE pins SET status = 'wird_geladen', duplikat_ignorieren = 1 WHERE pin_id = ? AND status = 'doppelt'`).run(pinId).changes;
+}
+function pinsDuplikatIgnorierenOffen(db) {
+  return db.prepare(`SELECT * FROM pins WHERE status = 'wird_geladen' AND duplikat_ignorieren = 1`).all();
 }
 
 // Doppelt-Treffer gegen einen offenen Pin aus anderer Quelle: der liegt dann
@@ -1490,6 +1516,9 @@ module.exports = {
   boardPinBekanntBehandeln,
   boardPinWuerdeWiederaufgenommen,
   alsBoardMarkieren,
+  pinsDoppelt,
+  pinDoppeltZurueckholen,
+  pinsDuplikatIgnorierenOffen,
   boardVollGelesenAm,
   boardVollGelesenSetzen,
   doppeltGesehenErhoehen,

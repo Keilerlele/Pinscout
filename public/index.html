@@ -295,6 +295,11 @@
           <div id="st_ohne_text" class="st-dim">Lade...</div>
         </div>
         <div class="st-block st-block-voll">
+          <h3>Duplikate <span class="st-dim">(als Duplikat aussortiert, nicht gelöscht - links der Fund, rechts das Meme, dem er gleicht)</span></h3>
+          <label class="st-dim" style="display:block;margin-bottom:4px"><input type="checkbox" id="st_doppelt_nurdir"> nur von deinem Board</label>
+          <div id="st_doppelt" class="st-dim">Lade...</div>
+        </div>
+        <div class="st-block st-block-voll">
           <h3>Abgeschlossene Läufe <span class="st-dim">(letzte 20, Verlauf der Warteschlange/Liste)</span></h3>
           <div id="st_laeufe" class="st-dim">Lade...</div>
         </div>
@@ -1674,7 +1679,7 @@ function steuerungKlappenInit() {
     const jetztOffen = erwInhalt.style.display === 'none';
     erwInhalt.style.display = jetztOffen ? 'grid' : 'none';
     document.getElementById('st_erw_pfeil').textContent = jetztOffen ? '▾' : '▸';
-    if (jetztOffen) { warteschlangeLaden(); begriffeLaden(); laeufeLaden(); ohneTextLaden(); kettenstatistikLaden(); }
+    if (jetztOffen) { warteschlangeLaden(); begriffeLaden(); laeufeLaden(); ohneTextLaden(); doppeltLaden(); kettenstatistikLaden(); }
   });
 }
 
@@ -1819,6 +1824,32 @@ document.getElementById('st_ohne_text_neu').addEventListener('click', async () =
     ohneTextLaden();
   } catch (e) { alert('Fehler: ' + e.message); }
 });
+
+// Bereich "Duplikate" (2026-12-22)
+async function doppeltLaden() {
+  const host = document.getElementById('st_doppelt');
+  try {
+    const d = await (await fetch('/api/doppelt')).json();
+    const nurDir = document.getElementById('st_doppelt_nurdir').checked;
+    const liste = d.memes.filter((m) => !nurDir || m.vonDir);
+    if (!liste.length) { host.innerHTML = '<span class="st-dim">(aktuell keine)</span>'; return; }
+    const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    host.innerHTML = liste.map((m) => `
+      <div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line)">
+        <img src="${esc(m.bild_url)}" title="Fund" style="width:56px;height:56px;object-fit:cover;border-radius:4px;flex-shrink:0;cursor:zoom-in" onclick="window.open(this.src,'_blank')">
+        <span class="st-dim">=</span>
+        ${m.vorbild ? `<img src="${esc(m.vorbild.bild)}" title="gleicht diesem Meme" style="width:56px;height:56px;object-fit:cover;border-radius:4px;flex-shrink:0;cursor:zoom-in" onclick="window.open(this.src,'_blank')">` : '<span style="width:56px;text-align:center" class="st-dim">?</span>'}
+        <span class="st-dim" style="flex:1">${m.vonDir ? '📌 von dir · ' : ''}${esc(m.grund)}<br>${esc(m.suchbegriff || m.quelle || '–')} · ${m.erkannt_am ? esc(m.erkannt_am.slice(0, 10)) : ''}</span>
+        <button class="st-btn-klein" onclick="doppeltZurueckholen('${esc(m.pin_id)}')">↩ Trotzdem in die Durchsicht</button>
+      </div>`).join('');
+  } catch (e) { host.textContent = 'Fehler: ' + e.message; }
+}
+document.getElementById('st_doppelt_nurdir').addEventListener('change', doppeltLaden);
+async function doppeltZurueckholen(pinId) {
+  await apiPost(`/api/meme/${encodeURIComponent(pinId)}/doppelt-zurueckholen`, {});
+  toastZeigen('Wird geholt - erscheint nach der Bilderkennung in der Durchsicht.', () => {});
+  doppeltLaden();
+}
 
 async function ohneTextZurueckholen(pinId) {
   await apiPost(`/api/meme/${encodeURIComponent(pinId)}/ohne-text-zurueckholen`, {});

@@ -510,6 +510,50 @@ app.post('/api/ohne-text/neu-pruefen', (req, res) => {
   res.json({ ok: true, anzahl: dbMod.ohneTextNeuPruefen(conn) });
 });
 
+// Bereich "Duplikate" unter Erweitert (2026-12-22): was als Duplikat
+// rausflog und warum (welchem Pin es gleicht), mit "trotzdem zurueckholen".
+app.get('/api/doppelt', (req, res) => {
+  const roh = dbMod.pinsDoppelt(conn);
+  // Aeltere Duplikate haben kein doppelt_von: das Vorbild ueber den
+  // Bild-Fingerabdruck (phash) nachtraeglich suchen.
+  if (roh.some((r) => !r.doppelt_von && r.phash)) {
+    const alle = conn.prepare(`SELECT pin_id, phash FROM pins WHERE phash IS NOT NULL AND status != 'doppelt'`).all();
+    const schwelle = einstellungen.phashHammingSchwelle ?? 2;
+    const abstand = (a, b) => { let n = 0; for (let i = 0; i < a.length && i < b.length; i++) if (a[i] !== b[i]) n++; return n + Math.abs(a.length - b.length); };
+    const holen = conn.prepare(`SELECT pin_id, quelle, bild_url, dateipfad, status, verwendet, schon_verwendet, aussortiert, entschieden_am FROM pins WHERE pin_id = ?`);
+    for (const r of roh) {
+      if (r.doppelt_von || !r.phash) continue;
+      let best = null; let bestD = schwelle + 1;
+      for (const k of alle) { const d = abstand(r.phash, k.phash); if (d < bestD) { bestD = d; best = k.pin_id; } }
+      const d = best && holen.get(best);
+      if (d) Object.assign(r, { d_id: d.pin_id, d_quelle: d.quelle, d_bild_url: d.bild_url, d_dateipfad: d.dateipfad, d_status: d.status,
+        d_verwendet: d.verwendet, d_schon_verwendet: d.schon_verwendet, d_aussortiert: d.aussortiert, d_entschieden_am: d.entschieden_am });
+    }
+  }
+  const liste = roh.map((r) => {
+    let grund = 'unbekannt (vor dem 22.12. erkannt)';
+    if (r.d_id) {
+      if (r.d_verwendet === 1 || r.d_schon_verwendet === 1) grund = `schon zugeordnet${r.d_entschieden_am ? ' am ' + r.d_entschieden_am.slice(0, 10) : ''}`;
+      else if (r.d_status === 'angenommen' && r.d_aussortiert === 1) grund = 'gleicht einem aussortierten Meme';
+      else if (!r.doppelt_von && r.d_status !== 'angenommen') grund = `gleicht einem Pin mit Status "${r.d_status}" (vor dem 22.12. erkannt)`;
+      else if (r.d_status === 'angenommen') grund = 'liegt schon in der Durchsicht';
+      else if (['vorgemerkt', 'wird_geladen', 'gesammelt'].includes(r.d_status)) grund = 'wird gerade schon verarbeitet';
+      else grund = `gleicht einem Pin mit Status "${r.d_status}"`;
+    }
+    return {
+      pin_id: r.pin_id, quelle: r.quelle, suchbegriff: r.suchbegriff, herzen: r.herzen,
+      bild_url: r.bild_url, erkannt_am: r.entschieden_am, grund,
+      vonDir: r.quelle === 'board',
+      vorbild: r.d_id ? { pin_id: r.d_id, bild: r.d_dateipfad ? `/bild/${encodeURIComponent(r.d_id)}` : r.d_bild_url, quelle: r.d_quelle } : null,
+    };
+  });
+  res.json({ memes: liste });
+});
+
+app.post('/api/meme/:id/doppelt-zurueckholen', (req, res) => {
+  res.json({ ok: dbMod.pinDoppeltZurueckholen(conn, req.params.id) > 0 });
+});
+
 app.post('/api/meme/:id/ohne-text-zurueckholen', (req, res) => {
   dbMod.pinOhneTextZurueckholen(conn, req.params.id);
   res.json({ ok: true });

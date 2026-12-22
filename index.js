@@ -290,14 +290,15 @@ async function pinHerunterladenUndFinalisieren(conn, pin, bekanntePhashes, log) 
     // Neue Duplikat-Regel (2026-12-22): bekanntePhashes enthaelt nur noch
     // sperrende Bilder (db.sperrendePhashes); "aussortiert" sperrt keine
     // Board-Pins (selbst gepinnt).
-    const vergleich = pin.quelle === 'board' ? bekanntePhashes.filter((b) => b.grund !== 'aussortiert') : bekanntePhashes;
+    // "Trotzdem in die Durchsicht" (Bereich Duplikate): keine Pruefung.
+    const vergleich = pin.duplikat_ignorieren ? [] : pin.quelle === 'board' ? bekanntePhashes.filter((b) => b.grund !== 'aussortiert') : bekanntePhashes;
     const duplikatVon = findeDuplikat(hash, vergleich, einstellungen.phashHammingSchwelle);
     if (duplikatVon) {
       const treffer = vergleich.find((b) => b.pin_id === duplikatVon);
       if (pin.quelle === 'board' && treffer && treffer.grund === 'offen' && treffer.quelle !== 'board') {
         dbMod.alsBoardMarkieren(conn, duplikatVon);
       }
-      dbMod.statusSetzen(conn, pin.pin_id, 'doppelt');
+      dbMod.statusSetzen(conn, pin.pin_id, 'doppelt', { doppelt_von: duplikatVon });
       dbMod.doppeltGesehenErhoehen(conn, duplikatVon);
       return { ok: true, doppelt: true };
     }
@@ -1329,6 +1330,14 @@ async function boardImportSchleife() {
       // des 22.12. oeffnet er dabei EINEN Browser (Board angemeldet lesen,
       // siehe boardMitBrowserLesen) - Tageslimit/Sperre gelten dort wie
       // ueberall. Eine aktive Pinterest-Sperre verhindert den Start.
+      // Bereich "Duplikate": "Trotzdem in die Durchsicht" geklickt (2026-12-22)
+      // - nur Bild-CDN, kein Seitenaufruf.
+      for (const pin of dbMod.pinsDuplikatIgnorierenOffen(conn)) {
+        if (dbMod.pinterestSperrStatus(conn).gesperrt) break;
+        const erg = await pinHerunterladenUndFinalisieren(conn, pin, [], log);
+        if (!erg.ok) break; // Download klappt gerade nicht - naechste Runde
+        log(`[duplikate] Pin ${pin.pin_id} trotz Duplikat in die Durchsicht geholt.`);
+      }
       if (dbMod.boardImportAnforderungAbholen(conn)) {
         if (dbMod.pinterestSperrStatus(conn).gesperrt) {
           dbMod.boardImportStatusSetzen(conn, 'nicht gestartet: Pinterest-Zugriff ist gesperrt');

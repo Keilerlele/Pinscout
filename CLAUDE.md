@@ -1177,6 +1177,20 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     Getestet: DB-Funktionen mit Testzeilen, Board-Filter mit Test-JSON. NICHT
     gegen echtes Pinterest getestet (Projektregel).
 
+34. **Bereich "Duplikate" unter Erweitert (2026-12-22, Nutzer-Wunsch).**
+    Als Duplikat aussortierte Pins (`status='doppelt'`, neueste 150) mit
+    Fund-Bild, dem Meme, dem er gleicht, und dem Grund (schon zugeordnet am
+    .../liegt in der Durchsicht/aussortiert/wird verarbeitet). Neue Spalte
+    `doppelt_von` (gesetzt in `pinHerunterladenUndFinalisieren()`); fuer
+    aeltere Duplikate sucht `GET /api/doppelt` das Vorbild nachtraeglich per
+    phash. Haken "nur von deinem Board". Knopf "↩ Trotzdem in die
+    Durchsicht" (`POST /api/meme/:id/doppelt-zurueckholen` ->
+    `db.pinDoppeltZurueckholen()`: `status='wird_geladen'`,
+    `duplikat_ignorieren=1`); `boardImportSchleife()` holt solche Pins alle
+    5 s ab und laedt sie OHNE Duplikat-Pruefung (nur Bild-CDN, kein
+    Seitenaufruf), danach normale Bilderkennung. Getestet: DB-Funktionen
+    mit Testzeilen, Inline-JS-Syntax. Nicht live.
+
 ## Weboberflaeche (`public/index.html`)
 
 Standard-Einstieg ist der **Durchgeh-Modus** (`durchgehenStarten()`, ein Pin
