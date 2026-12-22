@@ -31,6 +31,16 @@ pins.db.backup*
 PLAN_*.md
 BERICHT_*.md
 
+# Eigenstaendige, noch nicht freigegebene Diagnose-Skripte (tragen selbst
+# den Kommentar "Loeschen/nicht committen, bis der Nutzer sein OK gibt",
+# siehe Auftrag 2026-11-13) - bis zur Freigabe bewusst ungetrackt. Als
+# ignoriert statt nur ungetrackt gefuehrt, weil sonst jedes untracked File
+# in `git status --porcelain` das automatische GitHub-Pull blockiert
+# (siehe pinscout-autodeploy.sh/CLAUDE.md "GitHub-Anbindung"). Nach
+# Freigabe: Zeilen entfernen und normal committen.
+test_aehnliche_pins_diagnose.js
+test_aehnliche_pins_schritt1.js
+
 # Gesammelte/angenommene Bilder - Produktionsdaten, kein Code
 roh/
 ausgabe/
