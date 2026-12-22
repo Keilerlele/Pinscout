@@ -180,6 +180,9 @@ app.get('/api/kopf', (req, res) => {
     // Filter "📌 Von dir" im Themen-Dropdown (Auftrag 2026-12-16): Zaehler
     // wird wie themenZaehler oben per Polling aktuell gehalten.
     vonDirOffen: dbMod.vonDirOffenAnzahl(conn),
+    // Aktivitaetsanzeige (2026-12-22): laeuft gerade etwas im Hintergrund?
+    boardImport: dbMod.boardImportStatus(conn),
+    wirdGeladen: conn.prepare(`SELECT COUNT(*) as n FROM pins WHERE status = 'wird_geladen'`).get().n,
   });
 });
 

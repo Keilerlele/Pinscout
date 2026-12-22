@@ -1127,6 +1127,16 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     `pinsFuerVision()` holt sie im naechsten Zyklus normal ab. Nicht live
     gegen die API getestet (SQL + JSON-Extraktion isoliert geprueft).
 
+31. **Aktivitaetsanzeige im Kopf (2026-12-22, Nutzer-Wunsch).** Neue Zeile
+    `#aktivzeile` unter der Kopfzeile (`aktivzeileRendern()`): pro gerade
+    aktivem Teil ein Eintrag mit drehendem Kreis - Sammler-Lauf (Suchbegriff
+    + Fundzahl aus `lauf`), "startet gleich" (manueller Start angefordert),
+    Board-Abholen (`boardImport` aus `/api/kopf`), Downloads
+    (`wirdGeladen` = Pins mit status 'wird_geladen'), Bilderkennung
+    (`statistiken.wartetAufVision`). Sonst "💤 Gerade laeuft nichts". Solange
+    etwas aktiv ist, pollt die Seite zusaetzlich alle 5 s (`KOPF_AKTIV`).
+    Getestet per Playwright gegen eine statische Kopie (Render-Funktion).
+
 ## Weboberflaeche (`public/index.html`)
 
 Standard-Einstieg ist der **Durchgeh-Modus** (`durchgehenStarten()`, ein Pin
