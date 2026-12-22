@@ -133,6 +133,11 @@
   .aktivzeile .akt-spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: zd-spin .8s linear infinite; flex-shrink: 0; }
   .aktivzeile .akt.an { color: var(--mint, #4ed8a0); }
   .aktivzeile .ruhe { opacity: .6; }
+  /* Aufgeraeumter Kopf (2026-12-22, Nutzer-Wunsch): Zaehler/Laufzeile ausgeblendet,
+     Code bleibt - zum Zurueckholen einfach diese Regeln entfernen. */
+  .kopfzeile .statgrp { display: none; }
+  #laufzeile { display: none; }
+  .kopf-detail { display: none !important; }
   .zd-textfeld { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 13.5px; font-family: inherit; resize: vertical; margin-bottom: 10px; }
   .zd-gruppe-zeile { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
   .zd-gruppe-label { color: var(--dim); font-size: 12.5px; min-width: 46px; }
@@ -536,12 +541,13 @@ async function kopfLaden() {
     : null;
   document.getElementById('heutezeile').innerHTML = `
     <span>Heute: <b>${heute.neueFunde ?? '?'}</b> neue Funde · <b>${heute.zugeordnet ?? '?'}</b> zugeordnet</span>
-    ${limitRest === 0 ? `<span class="warnteil">⛔ Seitenaufruf-Tageslimit erreicht (${d.seitenaufrufeHeute}/${d.sammlerMaxSeitenaufrufeProTag}) - weiter ab morgen</span>` : (limitRest != null ? `<span>Seitenaufrufe-Tageslimit: <b>${limitRest}</b> von ${d.sammlerMaxSeitenaufrufeProTag} übrig</span>` : '')}
-    ${d.pinterestSperre && d.pinterestSperre.gesperrt ? `<span class="warnteil">⛔ Pinterest gesperrt (noch ${d.pinterestSperre.verbleibendMinuten} Min.)</span>` : '<span>✓ Pinterest-Zugriff frei</span>'}
+    ${limitRest === 0 ? `<span class="warnteil">⛔ Seitenaufruf-Tageslimit erreicht (${d.seitenaufrufeHeute}/${d.sammlerMaxSeitenaufrufeProTag}) - weiter ab morgen</span>` : (limitRest != null && limitRest <= 15 ? `<span>Seitenaufrufe heute: noch <b>${limitRest}</b> übrig</span>` : '')}
+    ${d.pinterestSperre && d.pinterestSperre.gesperrt ? `<span class="warnteil">⛔ Pinterest gesperrt (noch ${d.pinterestSperre.verbleibendMinuten} Min.)</span>` : ''}
     ${d.suchbegriffListeLeer ? `<span class="warnteil">⚠ Suchbegriff-Liste ist leer (keine aktiven Begriffe)</span>` : ''}
-    ${d.statistiken && d.statistiken.sprachePruefen ? `<span class="warnteil">🌐 ${d.statistiken.sprachePruefen} Sprache prüfen</span>` : ''}
-    ${d.statistiken && d.statistiken.herzenZuWenig ? `<span>${d.statistiken.herzenZuWenig} unter Mindest-Herzen ausgeblendet</span>` : ''}
-    ${d.statistiken && d.statistiken.herzenUnbekannt ? `<span title="Herzzahl unbekannt (keine_herzen) - erscheinen normal in der Durchsicht, nur markiert">${d.statistiken.herzenUnbekannt} ohne bekannte Herzzahl (in der Durchsicht)</span>` : ''}
+    <span class="kopf-detail">${d.pinterestSperre && d.pinterestSperre.gesperrt ? '' : '✓ Pinterest-Zugriff frei'}</span>
+    ${d.statistiken && d.statistiken.sprachePruefen ? `<span class="kopf-detail warnteil">🌐 ${d.statistiken.sprachePruefen} Sprache prüfen</span>` : ''}
+    ${d.statistiken && d.statistiken.herzenZuWenig ? `<span class="kopf-detail">${d.statistiken.herzenZuWenig} unter Mindest-Herzen ausgeblendet</span>` : ''}
+    ${d.statistiken && d.statistiken.herzenUnbekannt ? `<span class="kopf-detail">${d.statistiken.herzenUnbekannt} ohne bekannte Herzzahl (in der Durchsicht)</span>` : ''}
   `;
   document.getElementById('themenzeile').innerHTML = d.themenZaehler.map(t => `<span>${t.thema || '(ohne Thema)'} ${t.n}</span>`).join('') || '(noch keine angenommenen Memes)';
   // Filter "📌 Von dir" (Auftrag 2026-12-16): Zaehler im Themen-Dropdown wie

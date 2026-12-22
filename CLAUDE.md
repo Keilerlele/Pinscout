@@ -1137,6 +1137,18 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     etwas aktiv ist, pollt die Seite zusaetzlich alle 5 s (`KOPF_AKTIV`).
     Getestet per Playwright gegen eine statische Kopie (Render-Funktion).
 
+32. **Kopf aufgeraeumt (2026-12-22, Nutzer-Wunsch).** Per CSS ausgeblendet
+    (Code bleibt, zum Zurueckholen die Regeln entfernen): Zaehler in der
+    Kopfzeile (`.kopfzeile .statgrp` - gesammelt/vorgemerkt/geprueft/...,
+    "wartet auf Bilderkennung"), die Laufzeile (`#laufzeile`, "noch kein
+    Lauf"/"als Naechstes", steckt jetzt in der Aktivitaetszeile) und in der
+    Heute-Zeile `.kopf-detail` ("Pinterest-Zugriff frei", "Sprache pruefen"
+    - steht schon als Chip in der Filterleiste -, "unter Mindest-Herzen
+    ausgeblendet", "ohne bekannte Herzzahl"). Sichtbar bleiben: Status-
+    Punkte, Aktivitaetszeile, "Heute: X neue Funde · Y zugeordnet",
+    Tageslimit (nur wenn erreicht oder <= 15 uebrig), Pinterest-Sperre und
+    "Suchbegriff-Liste leer" (nur wenn zutreffend), Themen-Zeile.
+
 ## Weboberflaeche (`public/index.html`)
 
 Standard-Einstieg ist der **Durchgeh-Modus** (`durchgehenStarten()`, ein Pin
