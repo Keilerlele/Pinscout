@@ -1393,7 +1393,12 @@ function memesBedingungenBauen(filter = {}, grenzen) {
   // "NOT (herzen < grenze)" deshalb IMMER raus, obwohl sie laut Vorgabe
   // normal (nur als "keine Herzen" markiert) erscheinen soll. Jetzt
   // explizit durchgelassen: "herzen IS NULL OR NOT (herzen < grenze)".
-  if (grenzen) { bedingungen.push(`(herzen IS NULL OR NOT (${herzenUnterGrenzeSql()}))`); params.push(grenzen.en, grenzen.de); }
+  if (grenzen) { 
+    // Board-Pins (2026-12-22): die Herz-Grenze gilt fuer sie NIE (Feste Regel
+    // #24). Seit #33 koennen sie aber eine Herzzahl haben (aus der Suche
+    // uebernommen oder beim angemeldeten Lesen) und wurden hier ausgeblendet,
+    // waehrend der "Von dir (N)"-Zaehler sie mitzaehlte.
+    bedingungen.push(`(quelle = 'board' OR herzen IS NULL OR NOT (${herzenUnterGrenzeSql()}))`); params.push(grenzen.en, grenzen.de); }
   return { bedingungen, params };
 }
 

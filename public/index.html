@@ -75,6 +75,13 @@
   .st-erw-kopf { cursor: pointer; user-select: none; font-size: 12.5px; font-weight: 700; color: var(--banana); text-transform: uppercase; letter-spacing: .03em; padding: 8px 2px; }
   .st-erw-inhalt { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 10px; }
   .st-block h3 { margin: 0 0 8px; font-size: 12.5px; color: var(--dim); text-transform: uppercase; letter-spacing: .03em; }
+  /* Einzeln aufklappbare Bereiche unter "Erweitert" (2026-12-22) */
+  .st-falt > summary { cursor: pointer; user-select: none; list-style: none; }
+  .st-falt > summary::-webkit-details-marker { display: none; }
+  .st-falt > summary h3 { margin: 0; }
+  .st-falt > summary h3::before { content: '▸ '; color: var(--banana); }
+  .st-falt[open] > summary h3::before { content: '▾ '; }
+  .st-falt[open] > summary h3 { margin-bottom: 8px; }
   .st-block input[type=text], .st-block select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; font-size: 12.5px; }
   .st-block button { background: var(--sky); color: #000; border: none; border-radius: 6px; padding: 5px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
   .st-block button.st-btn-klein { background: var(--bg); color: var(--text); border: 1px solid var(--line); font-weight: 400; padding: 3px 8px; }
@@ -289,24 +296,24 @@
         <span id="st_erw_pfeil">▸</span> Erweitert <span class="st-dim" style="text-transform:none;font-weight:400">abgeschlossene Läufe (Verlauf)</span>
       </div>
       <div class="st-erw-inhalt" id="st_erw_inhalt" style="display:none">
-        <div class="st-block st-block-voll">
-          <h3>Ohne Text <span class="st-dim">(wegen zu wenig echtem Text aussortiert, nicht gelöscht)</span></h3>
+        <details class="st-block st-block-voll st-falt" id="falt_ohne_text">
+          <summary><h3>Ohne Text <span id="falt_n_ohne_text"></span> <span class="st-dim">(wegen zu wenig echtem Text aussortiert, nicht gelöscht)</span></h3></summary>
           <button id="st_ohne_text_neu" class="st-btn-klein" title="Schickt alle Pins hier nochmal durch die Bilderkennung (neues Modell). Pins mit erkanntem Text gehen in die Durchsicht, der Rest landet wieder hier.">🔁 Alle mit neuem Modell nochmal prüfen</button>
           <div id="st_ohne_text" class="st-dim">Lade...</div>
-        </div>
-        <div class="st-block st-block-voll">
-          <h3>Duplikate <span class="st-dim">(als Duplikat aussortiert, nicht gelöscht - links der Fund, rechts das Meme, dem er gleicht)</span></h3>
+        </details>
+        <details class="st-block st-block-voll st-falt" id="falt_doppelt">
+          <summary><h3>Duplikate <span id="falt_n_doppelt"></span> <span class="st-dim">(als Duplikat aussortiert, nicht gelöscht - links der Fund, rechts das Meme, dem er gleicht)</span></h3></summary>
           <label class="st-dim" style="display:block;margin-bottom:4px"><input type="checkbox" id="st_doppelt_nurdir"> nur von deinem Board</label>
           <div id="st_doppelt" class="st-dim">Lade...</div>
-        </div>
-        <div class="st-block st-block-voll">
-          <h3>Abgeschlossene Läufe <span class="st-dim">(letzte 20, Verlauf der Warteschlange/Liste)</span></h3>
+        </details>
+        <details class="st-block st-block-voll st-falt" id="falt_laeufe">
+          <summary><h3>Abgeschlossene Läufe <span id="falt_n_laeufe"></span> <span class="st-dim">(letzte 20, Verlauf der Warteschlange/Liste)</span></h3></summary>
           <div id="st_laeufe" class="st-dim">Lade...</div>
-        </div>
-        <div class="st-block st-block-voll">
-          <h3>Statistik pro Tag/Quelle <span class="st-dim">(Auftrag 2026-11-22: Suche vs. Kette vergleichen)</span></h3>
+        </details>
+        <details class="st-block st-block-voll st-falt" id="falt_kettenstatistik">
+          <summary><h3>Statistik pro Tag/Quelle <span id="falt_n_kettenstatistik"></span> <span class="st-dim">(Auftrag 2026-11-22: Suche vs. Kette vergleichen)</span></h3></summary>
           <div id="st_kettenstatistik" class="st-dim">Lade...</div>
-        </div>
+        </details>
       </div>
     </div>
   </div>
@@ -1803,10 +1810,20 @@ async function kettenstatistikLaden() {
 // Text" - gleiches Lade-Muster wie laeufeLaden() oben, einfache Liste statt
 // eines vollen Rasters (hier geht es nur ums gelegentliche Zurückholen,
 // nicht um den taeglichen Durchsicht-Workflow).
+// Aufklappbare Bereiche: Anzahl in der Ueberschrift (max = Server-Limit der
+// Liste, dann "150+") und gemerkter Auf/Zu-Zustand (Standard: alle zu).
+function faltAnzahl(id, n, max) {
+  document.getElementById('falt_n_' + id).textContent = `(${n}${n >= max ? '+' : ''})`;
+}
+for (const el of document.querySelectorAll('.st-falt')) {
+  try { el.open = localStorage.getItem('pinscout_' + el.id) === '1'; } catch (_) {}
+  el.addEventListener('toggle', () => { try { localStorage.setItem('pinscout_' + el.id, el.open ? '1' : '0'); } catch (_) {} });
+}
 async function ohneTextLaden() {
   const r = await fetch('/api/ohne-text');
   const d = await r.json();
   const host = document.getElementById('st_ohne_text');
+  faltAnzahl('ohne_text', d.memes.length, 100);
   if (!d.memes.length) { host.innerHTML = '<span class="st-dim">(aktuell keine)</span>'; return; }
   host.innerHTML = d.memes.map((m) => `
     <div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line)">
@@ -1832,6 +1849,7 @@ async function doppeltLaden() {
     const d = await (await fetch('/api/doppelt')).json();
     const nurDir = document.getElementById('st_doppelt_nurdir').checked;
     const liste = d.memes.filter((m) => !nurDir || m.vonDir);
+    faltAnzahl('doppelt', liste.length, 150);
     if (!liste.length) { host.innerHTML = '<span class="st-dim">(aktuell keine)</span>'; return; }
     const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     host.innerHTML = liste.map((m) => `

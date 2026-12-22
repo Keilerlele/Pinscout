@@ -1191,6 +1191,16 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     Seitenaufruf), danach normale Bilderkennung. Getestet: DB-Funktionen
     mit Testzeilen, Inline-JS-Syntax. Nicht live.
 
+35. **Bereiche unter Erweitert einzeln aufklappbar + "Von dir" zeigte zu
+    wenig (2026-12-22, Nutzer-Meldung).**
+    - Ohne Text/Duplikate/Abgeschlossene Laeufe/Statistik sind
+      `<details class="st-falt" id="falt_...">`, Standard zu, Zustand in
+      localStorage (`pinscout_falt_...`), Anzahl in der Ueberschrift
+      (`faltAnzahl()`; "100+"/"150+" = Listen-Limit erreicht).
+    - "Von dir (32)", aber nur 8 Kacheln: `memesBedingungenBauen()` wandte
+      die Mindest-Herzen-Grenze auch auf Board-Pins an, sobald sie eine
+      Herzzahl hatten (seit #33 moeglich). Jetzt `quelle = 'board' OR ...`.
+
 ## Weboberflaeche (`public/index.html`)
 
 Standard-Einstieg ist der **Durchgeh-Modus** (`durchgehenStarten()`, ein Pin
