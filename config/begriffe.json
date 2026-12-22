@@ -1,16 +1,112 @@
 {
-  "Familiy": {
-    "en": [
-      {
-        "begriff": "Funny Family Memes",
-        "aktiv": true
-      }
-    ]
-  },
   "Relatable": {
     "en": [
       {
         "begriff": "funny relatable memes",
+        "aktiv": true
+      }
+    ]
+  },
+  "Funny Memes": {
+    "en": [
+      {
+        "begriff": "Funny Memes",
+        "aktiv": true
+      }
+    ]
+  },
+  "Auto Memes": {
+    "de": [
+      {
+        "begriff": "Auto Memes",
+        "aktiv": true
+      }
+    ]
+  },
+  "Besten memes": {
+    "en": [
+      {
+        "begriff": "The best memes ever",
+        "aktiv": true
+      }
+    ]
+  },
+  "Erde": {
+    "en": [
+      {
+        "begriff": "Geographie Memes",
+        "aktiv": true
+      }
+    ]
+  },
+  "Schule": {
+    "de": [
+      {
+        "begriff": "Schule Memes",
+        "aktiv": true
+      }
+    ]
+  },
+  "Gaming": {
+    "de": [
+      {
+        "begriff": "Gaming Memes",
+        "aktiv": true
+      }
+    ]
+  },
+  "Geschichte": {
+    "de": [
+      {
+        "begriff": "Geschichte Memes",
+        "aktiv": true
+      }
+    ]
+  },
+  "Freunde": {
+    "de": [
+      {
+        "begriff": "Freundschaft",
+        "aktiv": true
+      }
+    ]
+  },
+  "Gute Memes": {
+    "de": [
+      {
+        "begriff": "Die besten Memes aller Zeiten",
+        "aktiv": true
+      }
+    ]
+  },
+  "HUnde": {
+    "de": [
+      {
+        "begriff": "Hunde Memes",
+        "aktiv": true
+      }
+    ]
+  },
+  "Spongebob": {
+    "en": [
+      {
+        "begriff": "Spongebob Memes",
+        "aktiv": true
+      }
+    ]
+  },
+  "Japan Memes": {
+    "de": [
+      {
+        "begriff": "Japan Memes",
+        "aktiv": true
+      }
+    ]
+  },
+  "Japan": {
+    "en": [
+      {
+        "begriff": "Japan Memes",
         "aktiv": true
       }
     ]

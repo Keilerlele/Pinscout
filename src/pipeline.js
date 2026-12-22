@@ -182,7 +182,16 @@ async function herzenSicherstellen(page, conn, kandidaten, einstellungen, log, p
     pruefeAbbruchFn?.(); // Punkt 3: diese Schleife kann pro Pin mehrere Sekunden dauern (Einzelabfrage-Drosselung)
     let herzen = pin.herzen;
     if (herzen == null) {
-      if (einstellungen.herzenEinzelabfrageAktiv) {
+      // Board-Import (2026-12-15): kommt komplett ohne Playwright/Browser
+      // aus (RSS-Feed + Bild-CDN, siehe index.js: boardImportDurchfuehren) -
+      // es gibt also gar keine Pinterest-Seite, aus der heraus die
+      // Einzelabfrage (braucht ein echtes Session-Cookie + eine offene
+      // Seite, siehe herzenAbfrageVersuch oben) ueberhaupt laufen koennte.
+      // `page` ist fuer quelle='board' deshalb bewusst `null` - direkt
+      // ueberspringen, NIE versuchen, page.* hier anzufassen.
+      if (pin.quelle === 'board') {
+        herzenUebersprungen++;
+      } else if (einstellungen.herzenEinzelabfrageAktiv) {
         const reactionCounts = await herzenAbfragen(page, pin.pin_id, log, conn, einstellungen);
         // Drosselung gilt nur fuer tatsaechlich gestellte Einzelabfragen - Pins
         // mit Herz-Zahl direkt aus der Quelle brauchen keine Wartezeit.
@@ -239,6 +248,23 @@ async function herzenSicherstellen(page, conn, kandidaten, einstellungen, log, p
 // Einsammeln "Aehnlicher Pins" ausloesen (oberste X% des Laufs, ersetzt die
 // alte Schwelle "ab 7 Punkten" - die gibt es hier ja nicht mehr).
 function vorfilterAnwenden(conn, laufId, mitHerzenRoh, einstellungen, log) {
+  // Board-Import (Auftrag 2026-12-15, Punkt 5: "KEIN Herz-Filter ... die
+  // habe ich ja selbst ausgesucht"): Pins vom eigenen Board werden VOR
+  // jeder Herzen-basierten Einsortierung herausgenommen - unabhaengig
+  // davon, ob eine Herzzahl bekannt ist oder nicht (anders als der
+  // keineHerzen-Fall unten, der NUR fehlende Herzzahl behandelt, die
+  // absolute Mindest-Herzen-Grenze aber weiterhin anwendet). Immer
+  // 'wird_geladen', kein Rang, kein "aehnliche Pins"-Trigger - exakt
+  // dasselbe additive Muster wie der keineHerzen-Fall direkt darunter.
+  const boardPins = mitHerzenRoh.filter((p) => p.quelle === 'board');
+  const vorgemerktBoard = [];
+  for (const pin of boardPins) {
+    db.vorfilterErgebnisSetzen(conn, pin.pin_id, { rang: null, laufgroesse: null, status: 'wird_geladen' });
+    vorgemerktBoard.push({ ...pin, rang_im_lauf: null, laufgroesse: null, aehnlicheAusloesen: false });
+  }
+  if (boardPins.length) log(`[vorfilter] Lauf ${laufId}: ${boardPins.length} Pin(s) vom eigenen Board - kein Herz-Filter, werden ungeprueft heruntergeladen.`);
+  const restOhneBoard = mitHerzenRoh.filter((p) => p.quelle !== 'board');
+
   // Auftrag 2026-11-17 (Schritt 4): Pins ohne ermittelbare Herzzahl
   // (keineHerzen, siehe herzenSicherstellen) ueberspringen die komplette
   // Herzen-basierte Einsortierung hier - sie koennen weder sinnvoll in die
@@ -250,8 +276,8 @@ function vorfilterAnwenden(conn, laufId, mitHerzenRoh, einstellungen, log) {
   // von "oberste X%"). Die normale Rangfolge/Schwelle fuer alle ANDEREN
   // Pins bleibt dadurch komplett unveraendert (laufgroesse bezieht sich
   // weiterhin nur auf Pins MIT Herzzahl, wie schon immer).
-  const mitHerzen = mitHerzenRoh.filter((p) => !p.keineHerzen);
-  const ohneHerzen = mitHerzenRoh.filter((p) => p.keineHerzen);
+  const mitHerzen = restOhneBoard.filter((p) => !p.keineHerzen);
+  const ohneHerzen = restOhneBoard.filter((p) => p.keineHerzen);
   const vorgemerktOhneHerzen = [];
   for (const pin of ohneHerzen) {
     db.vorfilterErgebnisSetzen(conn, pin.pin_id, { rang: null, laufgroesse: null, status: 'wird_geladen' });
@@ -310,7 +336,7 @@ function vorfilterAnwenden(conn, laufId, mitHerzenRoh, einstellungen, log) {
       : `[vorfilter] Lauf ${laufId}: ${laufgroesse} mit Herzzahl, Vorfilter deaktiviert (herzenVorfilterAktiv=false) -> alle ${vorgemerkt.length}x wird_geladen (Rang/Laufgroesse nur zur Info gespeichert)`
     ) + ` - davon ${unterAbsoluterUntergrenze}x unter der festen Mindest-Herzen-Grenze (${einstellungen.mindestHerzenDeutsch}, Punkt 3) sofort raus.`
   );
-  return [...vorgemerkt, ...vorgemerktOhneHerzen];
+  return [...vorgemerkt, ...vorgemerktOhneHerzen, ...vorgemerktBoard];
 }
 
 module.exports = { punkteBerechnen, herzenAbfragen, herzenSicherstellen, vorfilterAnwenden };

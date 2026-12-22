@@ -918,6 +918,242 @@ async function taeglichenLaufDurchfuehren({ conn, page, live, nurWarteschlange }
   dbMod.letztenLaufGrundSetzen(conn, 'ziel_erreicht');
 }
 
+// ============================================================
+// Board-Import (Auftrag 2026-12-15) - eigener, von Suche/Kette komplett
+// unabhaengiger Hintergrund-Job: holt in regelmaessigen Abstaenden
+// (boardImportIntervallMinuten) die Pins vom eigenen, OEFFENTLICHEN
+// Pinterest-Board des Nutzers, KOMPLETT OHNE Login (Nutzer-Vorgabe, um das
+// echte Konto nicht durch automatisiertes Verhalten zu gefaehrden).
+//
+// WICHTIG (echt getestet, nicht geraten - siehe Diagnose vom 2026-12-15):
+// die Board-SEITE selbst zeigt einem anonymen Besucher KEINE Pins, nur
+// einen Login-Wall ("You are signed out - Sign in to get the best
+// experience") - obwohl das Board oeffentlich ist und sein Titel/die
+// Pin-Anzahl im Seitentext korrekt erscheinen. Ein normales
+// scrollen+mitschneiden wie bei der Suche (urspruenglicher Ansatz) liefert
+// deshalb IMMER 0 Pins. Pinterest liefert fuer oeffentliche Boards aber
+// weiterhin einen alten RSS-Feed OHNE jede Zugriffsbeschraenkung aus
+// (reiner HTTP-GET, kein Browser/Login noetig) - der listet allerdings nur
+// die ~26 zuletzt gepinnten Pins (nicht den gesamten Board-Bestand) und
+// keine Herzzahlen. Fuer das Originalbild (+ evtl. Herzen, falls Pinterest
+// die anonym doch mitliefert) wird dafuer JEDER im Feed neue Pin einzeln
+// anonym ueber seine eigene Pin-Detailseite abgerufen - GENAU der Weg, den
+// Feste Regel 9 (siehe CLAUDE.md) bereits als anonym funktionierend
+// bestaetigt hat (anders als die Board-Seite).
+// WICHTIG (echt getestet, zwei Fehlschlaege nacheinander, siehe Git-
+// Historie dieses Abschnitts fuer die Diagnose-Details):
+// 1. Die Board-SEITE selbst zeigt einem anonymen Besucher KEINE Pins, nur
+//    einen Login-Wall - obwohl das Board oeffentlich ist. Normales
+//    Scrollen+Mitschneiden (wie bei der Suche) liefert deshalb IMMER 0 Pins.
+// 2. Der RSS-Feed des Boards ist zwar oeffentlich (siehe unten), liefert
+//    aber nur eine Pinterest-interne "e1_..."-Kurz-ID pro Pin - ein
+//    anonymer Besuch von de.pinterest.com/pin/<diese ID>/ kann diese ID
+//    NICHT aufloesen und landet (ohne Fehler/Redirect auf die Login-Seite,
+//    also von der bestehenden Notbremse unbemerkt) auf der generischen
+//    "/ideas/"-Explore-Seite - komplett andere, zufaellige Pins.
+// Geloest OHNE jeden Browser: der RSS-Feed selbst (<description>) enthaelt
+// bereits eine Bild-URL auf Pinterests oeffentlichem Bild-CDN
+// (i.pinimg.com - demselben CDN, von dem bild.js ohnehin JEDES Bild
+// herunterlaedt, hier also kein neues Risiko) - nur in niedriger
+// "236x"-Aufloesung. Dieselbe URL mit einem anderen Groessen-Segment
+// (boardBildUrlAufloesen unten) liefert in aller Regel die Originalgroesse,
+// ohne jede Pinterest-Web-App-Anfrage. Herzen liefert der RSS-Feed nicht -
+// bleibt null, faellt automatisch auf "keine Herzen" (Feste Regel 18).
+// Einschraenkung (bewusst in Kauf genommen, siehe Auftrag/Rueckfrage an den
+// Nutzer): der Feed listet nur die ~26 zuletzt gepinnten Pins, nicht den
+// gesamten Board-Bestand - fuer laufende neue Pins reicht das.
+
+// Ein <item> im RSS-Feed sieht (echt geprueft) z.B. so aus:
+//   <item>
+//     <link>https://www.pinterest.com/pin/<id>/</link>
+//     <description>&lt;a href="..."&gt;&lt;img src="https://i.pinimg.com/236x/aa/bb/cc/<hash>.jpg"&gt;&lt;/a&gt; </description>
+//     <pubDate>...</pubDate>
+//   </item>
+function boardRssItemsParsen(xml) {
+  const items = [];
+  const itemRegex = /<item>([\s\S]*?)<\/item>/g;
+  let itemMatch;
+  while ((itemMatch = itemRegex.exec(xml))) {
+    const block = itemMatch[1];
+    const link = block.match(/<link>(.*?)<\/link>/)?.[1];
+    const pinId = link?.match(/\/pin\/([^/]+)\/?/)?.[1];
+    const thumbUrl = block.match(/&lt;img src=&quot;([^&]+)&quot;/)?.[1];
+    if (pinId && thumbUrl) items.push({ pinId, thumbUrl });
+  }
+  return items;
+}
+
+// Echt beobachtet (2026-12-15): derselbe RSS-Aufruf liefert manchmal HTTP
+// 404 "Board not found", unabhaengig von Client/Headers (ein direkt
+// danach wiederholter curl/fetch gegen EXAKT dieselbe URL lief problemlos
+// durch) - dieselbe Art gelegentlicher Pinterest-Flakiness wie beim
+// page.goto in Feste Regel 16 (CLAUDE.md), kein echter Block. Deshalb EIN
+// Wiederholungsversuch nach kurzer Pause, gleiches Prinzip wie
+// einenListenEintragMitRetryAbarbeiten().
+async function boardRssEinmalLaden(rssUrl) {
+  const antwort = await fetch(rssUrl, {
+    headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36' },
+  });
+  if (!antwort.ok) throw new Error(`RSS-Feed nicht erreichbar (HTTP ${antwort.status}) bei ${rssUrl}`);
+  return antwort.text();
+}
+
+async function boardRssLaden(boardUrl, log) {
+  // Der RSS-Feed wird nur unter "www." ausgeliefert, nicht unter "de." (echt
+  // getestet) - Pfad aus der konfigurierten (evtl. de.pinterest.com-)URL
+  // uebernehmen, Host fest auf www. setzen.
+  const pfad = new URL(boardUrl).pathname.replace(/\/+$/, '');
+  const rssUrl = `https://www.pinterest.com${pfad}.rss`;
+  let xml;
+  try {
+    xml = await boardRssEinmalLaden(rssUrl);
+  } catch (e) {
+    log(`[board-import] RSS-Feed-Versuch 1 fehlgeschlagen (${e.message}) - ein Wiederholungsversuch.`);
+    await warte(10000);
+    xml = await boardRssEinmalLaden(rssUrl);
+  }
+  const items = boardRssItemsParsen(xml);
+  log(`[board-import] RSS-Feed gelesen (${rssUrl}): ${items.length} Pin(s) gelistet.`);
+  return items;
+}
+
+// Versucht, aus der kleinen RSS-Vorschau-URL (immer "236x", echt geprueft)
+// eine groessere Aufloesung desselben Bildes zu bekommen - reine
+// HEAD-Anfragen an i.pinimg.com (oeffentliches CDN, kein Login/Browser
+// noetig). Nicht jede Groesse existiert fuer jedes Bild (echt getestet: ein
+// Bild lieferte bei "originals" HTTP 403) - deshalb eine Prioritaetsliste,
+// mit der kleinen Vorschau selbst als letzter, garantiert funktionierender
+// Rueckfall.
+const BOARD_BILD_GROESSEN_PRIORITAET = ['originals', '736x', '564x', '474x'];
+async function boardBildUrlAufloesen(thumbUrl, log) {
+  for (const groesse of BOARD_BILD_GROESSEN_PRIORITAET) {
+    const kandidat = thumbUrl.replace(/\/\d+x\//, `/${groesse}/`);
+    try {
+      const r = await fetch(kandidat, { method: 'HEAD' });
+      if (r.ok) return kandidat;
+    } catch (e) { /* naechste Groesse versuchen */ }
+  }
+  log(`[board-import] Keine groessere Aufloesung gefunden fuer ${thumbUrl} - nutze die kleine RSS-Vorschau.`);
+  return thumbUrl;
+}
+
+// EIN Durchlauf: RSS-Feed lesen, pro neuem Pin die groesste erreichbare
+// Bild-Aufloesung aufloesen, dieselbe batchVerarbeiten()-Pipeline wie jede
+// andere Quelle fuer Download+Dedupe (Herzen/Text-Filter werden darin fuer
+// quelle='board' bewusst uebersprungen, siehe pipeline.js/endbewertung.js/
+// vision.js). KEIN Playwright/Browser in diesem gesamten Pfad - nur
+// RSS-Feed (pinterest.com) + Bild-CDN (i.pinimg.com), siehe Kommentar oben.
+// Setzt den Zeitstempel IMMER am Ende (auch bei einem Fehler) - siehe
+// boardImportSchleife fuer den Grund (Punkt 6: nicht im Minutentakt gegen
+// ein dauerhaft nicht erreichbares Board haemmern).
+async function boardImportDurchfuehren(conn, live) {
+  const url = live.boardUrl;
+  if (!url) {
+    log('[board-import] config/einstellungen.json: boardUrl ist noch nicht gesetzt - uebersprungen.');
+    dbMod.boardImportZeitpunktSetzen(conn);
+    return;
+  }
+  einstellungen = live; // siehe Kommentar oben bei "let einstellungen" - batchVerarbeiten/pinHerunterladenUndFinalisieren lesen diesen Modul-Bezeichner
+  let items;
+  try {
+    items = await boardRssLaden(url, log);
+  } catch (e) {
+    fehler(`[board-import] RSS-Feed fehlgeschlagen: ${e.message} - naechster Versuch erst wieder in ${live.boardImportIntervallMinuten ?? 30} Minuten.`);
+    dbMod.boardImportZeitpunktSetzen(conn);
+    return;
+  }
+  // Billige Existenzpruefung VOR jeder Bild-Aufloesung - ein Pin, den wir
+  // (egal aus welcher Quelle) schon kennen, wird nicht erneut angefasst.
+  const neu = items.filter((it) => !dbMod.pinExistiert(conn, it.pinId));
+  if (!neu.length) {
+    log(`[board-import] RSS-Feed: ${items.length} Pin(s) gelistet, alle schon bekannt - nichts zu tun.`);
+    dbMod.boardImportZeitpunktSetzen(conn);
+    return;
+  }
+  log(`[board-import] ${neu.length} neue Pin(s) im RSS-Feed.`);
+  let uebernommen = 0;
+  try {
+    const laufId = neueLaufId('board', null);
+    dbMod.laufAnlegen(conn, {
+      lauf_id: laufId, quelle: 'board', suchbegriff: null, sprache: null, thema: null,
+      ursprung_beschreibung: url, ziel_anzahl: neu.length,
+    });
+    for (const eintrag of neu) {
+      pruefeAbbruch(conn);
+      const bildUrl = await boardBildUrlAufloesen(eintrag.thumbUrl, log);
+      const pin = {
+        pin_id: eintrag.pinId, quelle: 'board', suchbegriff: null, sprache_begriff: null,
+        bild_url: bildUrl, breite: null, hoehe: null, saves: null, repins: null,
+        // herzen: RSS liefert keine Herzzahl - bleibt null, faellt automatisch
+        // auf "keine Herzen" (Feste Regel 18), KEIN Herz-Filter fuer quelle='board' ohnehin.
+        herzen: null, beschreibung: null, lauf_id: laufId,
+        // ist_video: RSS unterscheidet Bild/Video-Pins nicht - ein Video-Pin
+        // vom Board wuerde hier faelschlich als Bild behandelt (bekommt dann
+        // nur das Vorschaubild). Seltener Randfall, kein Datenverlust (die
+        // Vorschau ist trotzdem ein brauchbares Bild), nicht weiter verfolgt.
+        ist_video: 0, ist_promoted: 0,
+      };
+      if (dbMod.pinEinfuegenFallsNeu(conn, pin)) uebernommen++;
+    }
+    // page:null - fuer quelle='board' NIE dereferenziert (siehe pipeline.js:
+    // herzenSicherstellen, ueberspringt die Einzelabfrage fuer board-Pins
+    // VOR jedem page-Zugriff), batchVerarbeiten braucht hier also keinen
+    // echten Browser.
+    const ergebnis = await batchVerarbeiten({ conn, page: null, laufId, ebene: 'board' });
+    dbMod.laufAbschliessen(conn, laufId, 'fertig');
+    log(
+      `[board-import] Fertig: ${uebernommen} neue Pin(s) uebernommen, ` +
+      `${ergebnis.heruntergeladenAnzahl} heruntergeladen (${ergebnis.doppeltAnzahl} Duplikate).`
+    );
+  } catch (e) {
+    // Punkt 6 (Auftrag): klare Fehlermeldung, kein Absturz des Prozesses -
+    // der naechste Versuch kommt planmaessig beim naechsten Intervall.
+    fehler(`[board-import] Fehlgeschlagen: ${e.message} - naechster Versuch erst wieder in ${live.boardImportIntervallMinuten ?? 30} Minuten (kein sofortiger Retry).`);
+  } finally {
+    // IMMER setzen, auch bei Fehler - verhindert, dass ein dauerhaft nicht
+    // erreichbares Board (falsche URL, Pinterest blockt) im Minutentakt
+    // erneut versucht wird (Punkt 6: "nicht in einer Schleife haemmern").
+    dbMod.boardImportZeitpunktSetzen(conn);
+  }
+}
+
+// Eigene Endlos-Schleife, UNABHAENGIG von haupt() - eigene DB-Verbindung
+// (gleiches Muster wie vision.js: ein eigener Prozess waere hier
+// uebertrieben, ein eigener async-Loop im selben Prozess reicht; da
+// Node/better-sqlite3 synchron zwischen den awaits laeuft, kollidieren
+// beide Schleifen nicht). Pruefung nur einmal pro Minute (billig, kein
+// Browser dabei) - der eigentliche ~30-Minuten-Rhythmus kommt aus dem in
+// der DB gespeicherten Zeitstempel (siehe boardImportDurchfuehren), nicht
+// aus dem Schleifen-Intervall selbst - ueberlebt dadurch auch einen
+// pm2-Neustart, ohne gleich wieder sofort loszulaufen.
+async function boardImportSchleife() {
+  const conn = dbMod.oeffneDatenbank();
+  log('[board-import] Hintergrund-Job gestartet (eigener, von Suche/Kette unabhaengiger Rhythmus).');
+  while (true) {
+    await warte(60000);
+    try {
+      const live = liveEinstellungen();
+      if (live.boardImportAktiv === false) continue;
+      // Dieselbe Notbremse wie der normale Sammler, defensiv auch hier
+      // beachtet - obwohl dieser Pfad selbst keinen einzigen
+      // page.goto()/Seitenaufruf gegen die Pinterest-Web-App macht (siehe
+      // boardImportDurchfuehren: nur RSS-Feed + Bild-CDN), zaehlt ein
+      // ausgeloester Waechter/eine aktive Sperre als genereller
+      // "im Zweifel nichts automatisiert tun"-Hinweis.
+      if (dbMod.waechterStatus(conn).ausgeloest) continue;
+      if (dbMod.pinterestSperrStatus(conn).gesperrt) continue;
+      const intervallMs = (live.boardImportIntervallMinuten ?? 30) * 60000;
+      const zuletzt = dbMod.letzterBoardImportAm(conn);
+      if (zuletzt && (Date.now() - new Date(zuletzt).getTime()) < intervallMs) continue;
+      await boardImportDurchfuehren(conn, live);
+    } catch (e) {
+      // Ein Bug hier soll NICHT den ganzen Sammler (haupt()) mitreissen -
+      // siehe Aufruf ganz unten: bewusst kein process.exit(1).
+      fehler(`[board-import] Unerwarteter Fehler im Hintergrund-Job: ${e.message} - naechster Versuch beim naechsten planmaessigen Check.`);
+    }
+  }
+}
+
 async function haupt() {
   log('PinScout startet...');
   const conn = dbMod.oeffneDatenbank();
@@ -1135,4 +1371,12 @@ async function haupt() {
 haupt().catch((e) => {
   fehler(`Unerwarteter Absturz: ${e.message}\n${e.stack}`);
   process.exit(1);
+});
+
+// Board-Import (2026-12-15): eigener, unabhaengiger Hintergrund-Job im
+// selben Prozess (siehe Kommentar an boardImportSchleife) - bewusst OHNE
+// process.exit(1) im Fehlerfall, ein Bug hier soll nicht den ganzen Sammler
+// mitreissen.
+boardImportSchleife().catch((e) => {
+  fehler(`[board-import] Hintergrund-Job unerwartet beendet: ${e.message}\n${e.stack}`);
 });

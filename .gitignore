@@ -1,19 +1,35 @@
 # Abhaengigkeiten - werden per npm install neu erzeugt
 node_modules/
 
-# Geheimnisse - API-Schluessel, Cookie-Session
+# Geheimnisse - API-Schluessel, Pinterest-Login/Cookies/Session. Kein
+# persistentes Browser-Profil im Einsatz (chromium.launch() ohne
+# userDataDir) - trotzdem defensiv mit abgedeckt, falls sich das aendert.
 .env
 cookies.json
+storageState.json
+*.storageState.json
+playwright-profile/
+chrome-profile/
+user-data-dir/
 
 # debug_*.json werden NICHT ignoriert (bewusst) - echte, nachgemessene
 # Pinterest-API-Antwort-Beispiele, im Code referenziert (siehe mitschnitt.js),
 # wertvolle Referenz, keine generierten/sensiblen Daten.
 
-# Datenbank (Produktionsdaten, kein Testbestand) - inkl. WAL/SHM-Begleitdateien
+# Datenbank (Produktionsdaten, kein Testbestand) - inkl. WAL/SHM/Backup-
+# Begleitdateien (z.B. pins.db.backup-2026-10-26-aufgabe2)
 pins.db
 pins.db-shm
 pins.db-wal
 pins.db-journal
+pins.db.backup*
+
+# Session-Planungsnotizen (z.B. PLAN_MORGEN.md/BERICHT_MORGEN.md) - fluechtige
+# Arbeitsnotizen aus frueheren Sitzungen, keine dauerhafte Anleitung/
+# Dokumentation. Diese Zeile bei Bedarf entfernen, falls doch versioniert
+# gewuenscht.
+PLAN_*.md
+BERICHT_*.md
 
 # Gesammelte/angenommene Bilder - Produktionsdaten, kein Code
 roh/

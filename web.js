@@ -174,6 +174,9 @@ app.get('/api/kopf', (req, res) => {
     statistiken: dbMod.kopfstatistiken(conn, herzenGrenzen()),
     heute: dbMod.heuteStatistiken(conn),
     themenZaehler: dbMod.themenZaehler(conn),
+    // Filter "📌 Von dir" im Themen-Dropdown (Auftrag 2026-12-16): Zaehler
+    // wird wie themenZaehler oben per Polling aktuell gehalten.
+    vonDirOffen: dbMod.vonDirOffenAnzahl(conn),
   });
 });
 
@@ -462,6 +465,10 @@ function memeFuersFrontendFormen(row) {
     wortanzahl_im_bild: row.wortanzahl_im_bild,
     kurzbeschreibung: tags?.kurzbeschreibung ?? null,
     quelle: row.quelle,
+    // Board-Import (2026-12-15): eigenes Feld statt im Frontend ueberall
+    // "quelle === 'board'" zu vergleichen - siehe memeKachelHtml/
+    // durchgehenRendern/lightboxRendern in public/index.html.
+    vonDir: row.quelle === 'board',
     suchbegriff: row.suchbegriff,
     verwendet: !!row.verwendet,
     schon_verwendet: !!row.schon_verwendet,
@@ -487,12 +494,19 @@ app.post('/api/meme/:id/ohne-text-zurueckholen', (req, res) => {
 // Gemeinsam fuer /api/memes und /api/memes/anzahl (Durchgeh-Modus, TEIL 5) -
 // beide muessen exakt denselben Filter aus denselben Query-Parametern bauen.
 function filterAusQuery(q) {
+  // "📌 Von dir" im Themen-Dropdown (Auftrag 2026-12-16) ist kein echtes
+  // Thema, sondern ein Alias fuer quelle='board' - nutzt dafuer den bereits
+  // bestehenden, additiven quelle-Filter in memesBedingungenBauen, keine
+  // neue SQL-Bedingung noetig. Ueberschreibt eine evtl. zusaetzlich ueber
+  // "Mehr Filter" gewaehlte Quelle bewusst (die beiden Dropdowns stehen
+  // sonst unabhaengig nebeneinander).
+  const vonDir = q.thema === '__vondir__';
   return {
     // Default AN, wie im Auftrag verlangt - nur bei explizit "0" aus.
     nurUnbenutzt: q.nurUnbenutzt !== '0',
-    thema: q.thema || undefined,
+    thema: vonDir ? undefined : (q.thema || undefined),
     sprache: q.sprache || undefined,
-    quelle: q.quelle || undefined,
+    quelle: vonDir ? 'board' : (q.quelle || undefined),
     suchbegriff: q.suchbegriff || undefined,
     punkteVon: q.punkteVon !== undefined && q.punkteVon !== '' ? Number(q.punkteVon) : undefined,
     punkteBis: q.punkteBis !== undefined && q.punkteBis !== '' ? Number(q.punkteBis) : undefined,
@@ -640,9 +654,60 @@ app.get('/api/memecutter/slots', async (req, res) => {
 // Pin unangetastet "unbenutzt" und kann erneut versucht werden. Doppelter
 // Import desselben Pins ist zusaetzlich durch memetools eigene
 // herkunftUrl-Pruefung abgesichert (doppelter Boden).
+// Liest die Bilddatei eines Pins einmal von der Platte und baut daraus eine
+// data:-URL - von /api/meme/:id/zuordnen UND der neuen Vorschau-Analyse
+// unten gleichermassen genutzt, damit es nur EINE Stelle gibt, die das Bild
+// einliest/den Mime-Typ aus der Endung ableitet.
+function pinBildAlsDataUrl(pin) {
+  const buffer = fs.readFileSync(pin.dateipfad);
+  const endung = path.extname(pin.dateipfad).toLowerCase();
+  const mime = endung === '.png' ? 'image/png' : endung === '.webp' ? 'image/webp' : 'image/jpeg';
+  return { imgDataUrl: `data:${mime};base64,${buffer.toString('base64')}`, mime };
+}
+
+// Auftrag 2026-12-16 ("Vorab-Automatik im Zuordnen-Dialog"): Vorschau-Analyse
+// OHNE ein Meme anzulegen - der erweiterte Zuordnen-Dialog ruft das sofort
+// beim Oeffnen auf, zeigt den erkannten Text zum Bearbeiten an und schickt
+// das Ergebnis beim eigentlichen Zuordnen als vorab.analyse mit (spart
+// memetools eigene zweite Analyse, siehe memetool CLAUDE.md Feste Regel #60).
+// Gleicher Zugangsweg wie der bestehende Import: Server-zu-Server, die
+// Memecutter-Zugangsdaten bleiben in .env, der Browser sieht sie nie.
+app.post('/api/meme/:id/analyze-vorschau', async (req, res) => {
+  const pinId = req.params.id;
+  const pin = dbMod.pinHolen(conn, pinId);
+  if (!pin) return res.status(404).json({ ok: false, fehler: 'Pin nicht gefunden.' });
+  if (!pin.dateipfad || !fs.existsSync(pin.dateipfad)) {
+    return res.status(409).json({ ok: false, fehler: 'Keine Bilddatei fuer diesen Pin vorhanden.' });
+  }
+  let imgDataUrl;
+  try {
+    ({ imgDataUrl } = pinBildAlsDataUrl(pin));
+  } catch (e) {
+    return res.status(500).json({ ok: false, fehler: `Bilddatei konnte nicht gelesen werden: ${e.message}` });
+  }
+  const tags = tagsSicherParsen(pin.tags_json);
+  try {
+    const r = await fetch(`${MEMETOOL_URL}/api/mc/analyze-vorschau`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: memetoolAuthHeader() },
+      body: JSON.stringify({ img: imgDataUrl, theme: tags?.thema || null }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) throw new Error(d.error || d.fehler || `HTTP ${r.status}`);
+    res.json({ ok: true, analyse: d.analyse, germanText: d.germanText, words: d.words });
+  } catch (e) {
+    res.status(502).json({ ok: false, fehler: `Vorschau-Analyse fehlgeschlagen: ${e.message}` });
+  }
+});
+
+// Body zusaetzlich (seit 2026-12-16, additiv): optional vorab:{layout, bild,
+// bildOhneText, analyse, text} - wird unveraendert an memetools
+// /api/mc/import-meme durchgereicht (dort geprueft/verarbeitet, siehe
+// memetool CLAUDE.md Feste Regel #60). Ohne vorab laeuft alles exakt wie
+// bisher.
 app.post('/api/meme/:id/zuordnen', async (req, res) => {
   const pinId = req.params.id;
-  const { slotId, newSlot, stufe } = req.body || {};
+  const { slotId, newSlot, stufe, vorab } = req.body || {};
   if (!slotId && !newSlot) return res.status(400).json({ ok: false, fehler: 'slotId oder newSlot fehlt.' });
   const stufeZahl = Math.max(1, Math.min(10, Math.round(Number(stufe) || 5)));
 
@@ -655,10 +720,7 @@ app.post('/api/meme/:id/zuordnen', async (req, res) => {
 
   let imgDataUrl, mime;
   try {
-    const buffer = fs.readFileSync(pin.dateipfad);
-    const endung = path.extname(pin.dateipfad).toLowerCase();
-    mime = endung === '.png' ? 'image/png' : endung === '.webp' ? 'image/webp' : 'image/jpeg';
-    imgDataUrl = `data:${mime};base64,${buffer.toString('base64')}`;
+    ({ imgDataUrl, mime } = pinBildAlsDataUrl(pin));
   } catch (e) {
     return res.status(500).json({ ok: false, fehler: `Bilddatei konnte nicht gelesen werden: ${e.message}` });
   }
@@ -675,6 +737,7 @@ app.post('/api/meme/:id/zuordnen', async (req, res) => {
         // nutzt die VOLL-Pruefung diese bereits vorhandene eigene Wortzahl-
         // Schaetzung aus der Bilderkennung, statt faelschlich mit 0 zu rechnen.
         wortanzahlSchaetzung: pin.wortanzahl_im_bild ?? null,
+        ...(vorab ? { vorab } : {}),
       }),
     });
     const d = await r.json().catch(() => ({}));

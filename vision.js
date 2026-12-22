@@ -111,10 +111,15 @@ async function einBildVerarbeiten(conn, pin, apiKey, log) {
     if (tags.original_text == null) {
       log(`[vision] Pin ${pin.pin_id}: Texterkennung hat original_text nicht geliefert - Text-Filter wird fuer diesen Pin uebersprungen (nicht aussortiert).`);
     }
+    // Board-Import (2026-12-15, erweitert 2026-12-15 auf Nutzer-Nachfrage):
+    // Pins vom eigenen Board (quelle='board') ueberspringen Text- UND
+    // Sprachfilter - "die habe ich ja selbst ausgesucht, da soll nichts
+    // rausfliegen" (Nutzer-Vorgabe). Nur der kein_meme/NSFW-Grundfilter
+    // bleibt unveraendert aktiv (war nicht Teil der Vorgabe).
     let status;
     if (sollVerworfenWerden(tags, einstellungen)) status = 'kein_meme';
-    else if (!hatGenugText(tags.original_text, einstellungen)) status = 'ohne_text';
-    else if (!spracheAkzeptiert(tags.sprache_im_bild, einstellungen)) status = 'falsche_sprache';
+    else if (pin.quelle !== 'board' && !hatGenugText(tags.original_text, einstellungen)) status = 'ohne_text';
+    else if (pin.quelle !== 'board' && !spracheAkzeptiert(tags.sprache_im_bild, einstellungen)) status = 'falsche_sprache';
     else status = 'vorgemerkt';
     dbMod.visionErgebnisSpeichern(conn, pin.pin_id, tags, status);
     return { ok: true, status, apiAufrufGemacht: true };

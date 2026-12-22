@@ -98,7 +98,15 @@ function endbewertungDurchfuehren(conn, einstellungen, rangPunkteConfig, log) {
     // "null < Schwelle" waere in JS sonst IMMER wahr (null wird zu 0), der
     // Pin wuerde faelschlich abgelehnt. Ueberspringt die Herzen-Schwelle
     // hier komplett, GENAUSO wie schon in pipeline.js: vorfilterAnwenden.
-    if (!pin.keine_herzen && pin.herzen < mindestHerzenFuerSprache(pin.sprache_im_bild, hatGenugWortanzahl, einstellungen)) {
+    //
+    // Board-Import (2026-12-15): Pins vom eigenen Board (quelle='board')
+    // ueberspringen diese Schwelle IMMER, unabhaengig von ihrer Herzzahl -
+    // "KEIN Herz-Filter" (Nutzer-Vorgabe, siehe pipeline.js:vorfilterAnwenden
+    // fuer denselben Gedanken vor der Bilderkennung). stufeFuerHerzen()
+    // direkt darunter berechnet die Stufe trotzdem ganz normal aus der
+    // tatsaechlichen Herzzahl (bzw. faellt auf Stufe 1, wenn keine bekannt
+    // ist) - nur die Ablehnung selbst entfaellt.
+    if (!pin.keine_herzen && pin.quelle !== 'board' && pin.herzen < mindestHerzenFuerSprache(pin.sprache_im_bild, hatGenugWortanzahl, einstellungen)) {
       db.statusSetzen(conn, pin.pin_id, 'zu_wenig_herzen');
       herzenAbgelehnt++;
       continue;

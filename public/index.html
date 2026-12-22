@@ -123,6 +123,25 @@
   .zd-suche-zeile input { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; font-size: 14px; }
   .zd-stufe-zeile .zd-hinweis { font-size: 12.5px; }
 
+  /* Auftrag 2026-12-16: Vorab-Automatik im Zuordnen-Dialog (Text/Layout/Bild) */
+  .zd-analyse-zeile { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; min-height: 18px; }
+  .zd-spinner { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--sky); border-radius: 50%; display: inline-block; animation: zd-spin .8s linear infinite; flex-shrink: 0; }
+  @keyframes zd-spin { to { transform: rotate(360deg); } }
+  .zd-textfeld { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 13.5px; font-family: inherit; resize: vertical; margin-bottom: 10px; }
+  .zd-gruppe-zeile { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+  .zd-gruppe-label { color: var(--dim); font-size: 12.5px; min-width: 46px; }
+  .zd-schalter-btn { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; font-size: 12.5px; cursor: pointer; }
+  .zd-schalter-btn:hover { border-color: var(--sky); }
+  .zd-schalter-btn.aktiv { background: var(--banana); color: #000; border-color: var(--banana); font-weight: 600; }
+  .zd-crop-wrap { margin: 10px 0; }
+  .zd-crop-wrap label.zd-hinweis { display: block; margin-bottom: 6px; }
+  .zd-crop-box { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
+  .zd-crop-box img { display: block; max-width: 100%; max-height: 55vh; width: auto; height: auto; border-radius: 6px; }
+  .zd-crop-rahmen { position: absolute; box-sizing: border-box; border: 2px solid var(--sky); box-shadow: 0 0 0 2000px rgba(0,0,0,.6); cursor: move; }
+  .zd-crop-griff { position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; background: var(--sky); border-radius: 3px; cursor: nwse-resize; }
+  .zd-eigenes-wrap { margin: 10px 0; border: 2px dashed var(--line); border-radius: 8px; padding: 16px; text-align: center; }
+  .zd-eigenes-wrap img { max-width: 100%; max-height: 160px; border-radius: 6px; margin-top: 8px; display: block; margin-left: auto; margin-right: auto; }
+
   /* Punkt 5 - Durchgeh-Modus */
   #durchgehen { position: fixed; inset: 0; background: var(--bg); z-index: 150; display: none; flex-direction: column; align-items: center; justify-content: center; }
   #durchgehen.aktiv { display: flex; }
@@ -152,7 +171,7 @@
       <option value="fundzeit">Sortierung: Fundzeit</option>
       <option value="gelernt">Sortierung: Gelernt (experimentell)</option>
     </select>
-    <select id="f_thema"><option value="">Alle Themen</option></select>
+    <select id="f_thema"><option value="">Alle Themen</option><option value="__vondir__" id="f_thema_vondir">📌 Von dir</option></select>
     <select id="f_mindeststufe">
       <option value="">Alle Stufen</option>
       <option value="5">ab Stufe 5</option>
@@ -302,6 +321,13 @@
   <div class="zd-inner">
     <button class="zd-schliessen" id="zd_schliessen" title="Abbrechen (Esc)">✕</button>
     <h3 id="zd_titel" style="margin-top:0">Zuordnen</h3>
+
+    <div class="zd-analyse-zeile" id="zd_analyse_zeile">
+      <span class="zd-spinner" id="zd_analyse_spinner"></span>
+      <span class="st-dim" id="zd_analyse_status"></span>
+    </div>
+    <textarea id="zd_text" class="zd-textfeld" rows="3" style="display:none" placeholder="Erkannter Text (bearbeitbar) …"></textarea>
+
     <div class="zd-stufe-zeile">
       <label>Stufe: <input type="number" id="zd_stufe" min="1" max="10"></label>
       <span class="zd-hinweis st-dim">per Zahlentaste (1-9, 0=10) oder Klick änderbar</span>
@@ -310,6 +336,34 @@
       <input type="text" id="zd_suche" placeholder="Thema eintippen (z.B. „schule")" autocomplete="off">
     </div>
     <div id="zd_liste"></div>
+
+    <div class="zd-gruppe-zeile">
+      <span class="zd-gruppe-label">Layout:</span>
+      <button type="button" class="zd-schalter-btn" data-layout="textOben">T Text oben</button>
+      <button type="button" class="zd-schalter-btn" data-layout="textDrauf">D Text drauf</button>
+      <button type="button" class="zd-schalter-btn" data-layout="standard">S Standard</button>
+    </div>
+    <div class="zd-gruppe-zeile">
+      <span class="zd-gruppe-label">Bild:</span>
+      <button type="button" class="zd-schalter-btn" data-bild="generieren">G Generieren</button>
+      <button type="button" class="zd-schalter-btn" data-bild="ausschneiden">A Ausschneiden</button>
+      <button type="button" class="zd-schalter-btn" data-bild="eigenes">E Eigenes Bild</button>
+      <button type="button" class="zd-schalter-btn" data-bild="keins">K Kein Bild</button>
+    </div>
+
+    <div class="zd-crop-wrap" id="zd_crop_wrap" style="display:none">
+      <label class="zd-hinweis st-dim"><input type="checkbox" id="zd_crop_frei"> freies Format</label>
+      <div class="zd-crop-box" id="zd_crop_box">
+        <img id="zd_crop_img" src="" alt="">
+        <div class="zd-crop-rahmen" id="zd_crop_rahmen"><div class="zd-crop-griff" id="zd_crop_griff"></div></div>
+      </div>
+    </div>
+
+    <div class="zd-eigenes-wrap" id="zd_eigenes_wrap" style="display:none">
+      <div class="st-dim" id="zd_eigenes_hinweis">Bild hier reinziehen oder mit Strg+V einfügen …</div>
+      <img id="zd_eigenes_preview" style="display:none" alt="">
+    </div>
+
     <div id="zd_status" class="st-dim" style="margin-top:8px"></div>
   </div>
 </div>
@@ -385,6 +439,7 @@ function laufArtText(lauf) {
   if (lauf.quelle === 'startseite') return 'Startseite';
   if (lauf.quelle === 'aehnliche') return `Ähnliche Pins (Ursprung: ${lauf.ursprung_beschreibung || '?'})`;
   if (lauf.quelle === 'kette') return 'Kettensuche';
+  if (lauf.quelle === 'board') return '📌 Eigenes Board';
   return lauf.quelle;
 }
 
@@ -447,6 +502,9 @@ async function kopfLaden() {
     ${d.statistiken && d.statistiken.herzenUnbekannt ? `<span title="Herzzahl unbekannt (keine_herzen) - erscheinen normal in der Durchsicht, nur markiert">${d.statistiken.herzenUnbekannt} ohne bekannte Herzzahl (in der Durchsicht)</span>` : ''}
   `;
   document.getElementById('themenzeile').innerHTML = d.themenZaehler.map(t => `<span>${t.thema || '(ohne Thema)'} ${t.n}</span>`).join('') || '(noch keine angenommenen Memes)';
+  // Filter "📌 Von dir" (Auftrag 2026-12-16): Zaehler im Themen-Dropdown wie
+  // die Themen-Zaehler oben per Polling aktuell halten.
+  document.getElementById('f_thema_vondir').textContent = `📌 Von dir (${d.vonDirOffen ?? 0})`;
   // Punkt 4: "Sprache pruefen"-Chip in der Filterleiste - nur sichtbar, wenn
   // es ueberhaupt betroffene Memes gibt. Nur sichtbar/Text aendern, den
   // "aktiv"-Zustand (= Filter an) dabei NICHT anfassen.
@@ -494,13 +552,17 @@ async function waechterZuruecksetzen() {
 async function filterOptionenLaden() {
   const r = await fetch('/api/filter-optionen');
   const d = await r.json();
-  const fuellen = (id, werte) => {
+  const fuellen = (id, werte, fest = 1) => {
     const el = document.getElementById(id);
     const aktuell = el.value;
-    el.innerHTML = el.options[0].outerHTML + werte.map(w => `<option value="${w}">${w}</option>`).join('');
+    // fest: Anzahl der statischen Optionen am Anfang (z.B. "Alle Themen"),
+    // die beim Neuaufbau erhalten bleiben - f_thema hat seit "📌 Von dir"
+    // (Auftrag 2026-12-16) zwei davon, alle anderen weiterhin nur eine.
+    const feste = Array.from(el.options).slice(0, fest).map((o) => o.outerHTML).join('');
+    el.innerHTML = feste + werte.map(w => `<option value="${w}">${w}</option>`).join('');
     el.value = aktuell;
   };
-  fuellen('f_thema', d.themen);
+  fuellen('f_thema', d.themen, 2);
   fuellen('f_sprache', d.sprachen);
   fuellen('f_quelle', d.quellen);
   fuellen('f_suchbegriff', d.suchbegriffe);
@@ -515,6 +577,10 @@ function memeKachelHtml(m, index) {
   // Aufgabe 2 Punkt 2: frueher ein stiller Punkte-Abzug, jetzt nur noch
   // Hinweis-Badges - AENDERN NICHT die Punktzahl (siehe endbewertung.js).
   const hinweise = (m.weicheMarkierungen || []).map(k => `<span class="badge hinweis" title="zaehlt nicht mehr fuer die Punktzahl">${WEICHE_MARKIERUNG_LABEL[k] || k}</span>`).join('');
+  // Board-Import (2026-12-15): eigenes Board, kein Herz-/Text-Filter -
+  // deutlich markiert, damit beim Durchsehen klar ist, warum dieser Fund
+  // ohne die ueblichen Schwellen durchgelassen wurde.
+  const vonDirBadge = m.vonDir ? '<span class="badge hinweis" style="color:var(--banana)" title="von deinem eigenen Pinterest-Board uebernommen - kein Herz-/Text-Filter">📌 von dir</span>' : '';
   return `
     <div class="kachel ${m.punkte_vorlaeufig ? 'hat-vorlaeufig' : ''}" data-index="${index}" data-pin="${m.pin_id}" title="${(m.kurzbeschreibung || '').replace(/"/g, '&quot;')}">
       ${vorlaeufig}
@@ -522,6 +588,7 @@ function memeKachelHtml(m, index) {
       <div class="badges">
         <span class="badge punkte">${m.punkte ?? '?'} Pkt</span>
         <span class="badge herzen" title="${m.keine_herzen ? 'Pinterest liefert fuer diesen Pin keine Herzzahl (z.B. ausgeblendet) - manuell beurteilen' : ''}">♥ ${m.keine_herzen ? 'keine' : (m.herzen ?? '?')}</span>
+        ${vonDirBadge}
         ${hinweise}
       </div>
       <div class="kachel-info">
@@ -736,7 +803,19 @@ async function aktionSprache(meme) {
 // importiert). herkunft ist 'raster'|'lightbox'|'durchgehen' - steuert nur,
 // wohin nach einem erfolgreichen Zuordnen weitergesprungen wird.
 // ============================================================
-const ZD = { offen: false, meme: null, herkunft: null, slots: [], kandidaten: [], auswahlIndex: 0 };
+// Auftrag 2026-12-16: zusaetzliche Felder fuer die Vorab-Automatik -
+// layout/bildModus (Tasten T/D/S bzw. G/A/E/K), crop (Ausschneide-Rahmen in
+// Prozent {x,y,w,h}), cropRatioFuer (fuer welches Seitenverhaeltnis crop
+// zuletzt berechnet wurde - nur zum Erkennen, ob ein Reset noetig ist),
+// eigenesBildDataUrl (per Strg+V/Drag&Drop eingefuegtes Bild), analyse
+// (komplettes Ergebnis von analyze-vorschau, wird 1:1 als vorab.analyse
+// mitgeschickt), germanTextAuto (Vergleichswert, um zu erkennen ob der
+// Nutzer den Text wirklich geaendert hat), analyseLaufend (Spinner-Status).
+const ZD = {
+  offen: false, meme: null, herkunft: null, slots: [], kandidaten: [], auswahlIndex: 0,
+  layout: null, bildModus: null, crop: null, cropRatioFuer: null, eigenesBildDataUrl: null,
+  analyse: null, germanTextAuto: '', analyseLaufend: false,
+};
 
 function zdThemaSchluessel(meme) {
   return (meme.thema || '').trim().toLowerCase() || '';
@@ -766,13 +845,25 @@ async function zdOeffnen(meme, herkunft) {
   if (!meme) return;
   if (meme.verwendet) { toastZeigen('Dieser Pin ist schon zugeordnet.', () => {}); return; }
   ZD.meme = meme; ZD.herkunft = herkunft; ZD.offen = true; ZD.slots = []; ZD.auswahlIndex = 0;
+  // Auftrag 2026-12-16: Layout/Bild-Auswahl + Analyse-Stand pro Dialog-Oeffnen
+  // zuruecksetzen - sonst wuerden Entscheidungen vom vorherigen Meme kleben.
+  ZD.layout = null; ZD.bildModus = null; ZD.crop = null; ZD.cropRatioFuer = null;
+  ZD.eigenesBildDataUrl = null; ZD.analyse = null; ZD.germanTextAuto = ''; ZD.analyseLaufend = true;
   document.getElementById('zd_titel').textContent = `"${(meme.kurzbeschreibung || meme.thema || 'Meme').slice(0, 50)}" zuordnen`;
   document.getElementById('zd_stufe').value = meme.punkte ?? 5;
+  document.getElementById('zd_crop_img').src = '/bild/' + encodeURIComponent(meme.pin_id);
+  document.getElementById('zd_crop_frei').checked = false;
+  document.getElementById('zd_eigenes_preview').style.display = 'none';
+  document.getElementById('zd_eigenes_hinweis').textContent = 'Bild hier reinziehen oder mit Strg+V einfügen …';
+  document.getElementById('zd_text').style.display = 'none';
+  document.getElementById('zd_text').value = '';
+  zdLayoutBildRendern();
   const sucheEl = document.getElementById('zd_suche');
   sucheEl.value = meme.thema || '';
   document.getElementById('zd_liste').innerHTML = '';
   document.getElementById('zd_status').textContent = 'Lade Memecutter-Slots…';
   document.getElementById('zuordnendlg').classList.add('offen');
+  zdAnalyseStarten(meme); // laeuft parallel zum Slot-Laden unten, wird nicht abgewartet
   try {
     const r = await fetch('/api/memecutter/slots');
     const d = await r.json();
@@ -865,7 +956,13 @@ document.getElementById('zd_stufe').addEventListener('focus', (e) => e.target.se
 document.getElementById('zd_suche').addEventListener('input', zdKandidatenAktualisieren);
 document.getElementById('zd_schliessen').addEventListener('click', zdSchliessen);
 document.getElementById('zuordnendlg').addEventListener('click', (e) => {
-  if (e.target.id === 'zuordnendlg') zdSchliessen(); // Klick auf den Hintergrund
+  if (e.target.id === 'zuordnendlg') { zdSchliessen(); return; } // Klick auf den Hintergrund
+  // Auftrag 2026-12-16: Layout-/Bild-Knoepfe auch per Maus bedienbar (gleiche
+  // Funktionen wie die Tastenkuerzel T/D/S/G/A/E/K).
+  const layoutBtn = e.target.closest('[data-layout]');
+  if (layoutBtn) { zdLayoutSetzen(layoutBtn.dataset.layout); return; }
+  const bildBtn = e.target.closest('[data-bild]');
+  if (bildBtn) { zdBildModusSetzen(bildBtn.dataset.bild); return; }
 });
 document.getElementById('zd_liste').addEventListener('click', (e) => {
   const btn = e.target.closest('.zd-opt');
@@ -884,14 +981,18 @@ async function zdBestaetigen(ziel) {
   const meme = ZD.meme, herkunft = ZD.herkunft;
   if (!meme) return;
   const stufe = Math.max(1, Math.min(10, Number(document.getElementById('zd_stufe').value) || 5));
+  let vorab;
+  try { vorab = zdVorabBauen(); }
+  catch (e) { document.getElementById('zd_status').textContent = 'Fehler: ' + e.message; return; }
   document.getElementById('zd_status').textContent = 'Wird importiert…';
   try {
-    const antwort = await apiPost(`/api/meme/${encodeURIComponent(meme.pin_id)}/zuordnen`, { ...ziel, stufe });
+    const antwort = await apiPost(`/api/meme/${encodeURIComponent(meme.pin_id)}/zuordnen`, { ...ziel, stufe, vorab });
     meme.verwendet = true;
     zdSchliessen();
     kachelAusblenden(meme.pin_id);
     const link = antwort.memecutterLink ? `<a href="${antwort.memecutterLink}" target="_blank" rel="noopener" style="color:var(--banana)">im Memecutter öffnen ↗</a>` : '';
-    toastZeigen(`In Memecutter-Slot "${antwort.slot?.name || '?'}" importiert (Stufe ${stufe}).`, () => {}, link);
+    const hinweis = zdHintergrundHinweis(vorab);
+    toastZeigen(`In Memecutter-Slot "${antwort.slot?.name || '?'}" importiert (Stufe ${stufe}).`, () => {}, [link, hinweis].filter(Boolean).join(' · '));
     if (herkunft === 'durchgehen') { DG.letzterIndex = DG.index; DG.entschiedenAnzahl++; await durchgehenWeiter(); }
     else if (herkunft === 'lightbox') {
       const naechster = await naechsterVerfuegbarerIndex(LB.index);
@@ -900,6 +1001,213 @@ async function zdBestaetigen(ziel) {
   } catch (e) {
     document.getElementById('zd_status').textContent = 'Fehler: ' + e.message;
   }
+}
+
+// ============================================================
+// Auftrag 2026-12-16: Vorab-Automatik im Zuordnen-Dialog - Analyse-Vorschau,
+// Layout-/Bild-Auswahl (Tasten T/D/S bzw. G/A/E/K), Ausschneide-Rahmen,
+// eigenes Bild per Strg+V/Drag&Drop. Siehe memetool CLAUDE.md Feste Regel
+// #60 fuer die Server-Seite (POST .../import-meme: vorab{layout,bild,...}).
+// ============================================================
+
+// Schritt 1 des Dialogs: sofort beim Oeffnen analysieren, OHNE ein Meme
+// anzulegen (memetool: /api/mc/analyze-vorschau). Laeuft parallel zum
+// Slot-Laden, blockiert also nichts. meme-Vergleich (statt nur ZD.offen)
+// schuetzt gegen eine spaet eintreffende Antwort, falls der Dialog
+// inzwischen fuer ein ANDERES Meme erneut geoeffnet wurde.
+async function zdAnalyseStarten(meme) {
+  document.getElementById('zd_analyse_spinner').style.display = '';
+  document.getElementById('zd_analyse_status').textContent = 'Analysiere Bild…';
+  try {
+    const d = await apiPost(`/api/meme/${encodeURIComponent(meme.pin_id)}/analyze-vorschau`, {});
+    if (ZD.meme !== meme) return;
+    ZD.analyse = d.analyse;
+    ZD.germanTextAuto = d.germanText || '';
+    ZD.analyseLaufend = false;
+    const feld = document.getElementById('zd_text');
+    feld.value = ZD.germanTextAuto;
+    feld.style.display = '';
+    document.getElementById('zd_analyse_spinner').style.display = 'none';
+    document.getElementById('zd_analyse_status').textContent = ZD.germanTextAuto ? '' : 'Kein Text erkannt.';
+  } catch (e) {
+    if (ZD.meme !== meme) return;
+    ZD.analyseLaufend = false;
+    document.getElementById('zd_analyse_spinner').style.display = 'none';
+    document.getElementById('zd_analyse_status').textContent = 'Analyse fehlgeschlagen: ' + e.message + ' (wird beim Import nachgeholt)';
+  }
+}
+
+// Verhaeltnis des Ausschneide-Rahmens: fest 1:1 bei "Text oben", sonst 3:4
+// (gleiche Werte wie memetools eigene Gemini-Bildgenerierung, siehe
+// memetool CLAUDE.md Feste Regel #35/#60 - aspectRatio '1:1'/'3:4').
+function zdAktuellesVerhaeltnis() { return ZD.layout === 'textOben' ? 1 : 0.75; }
+
+function zdLayoutSetzen(l) {
+  ZD.layout = l;
+  if (!ZD.bildModus) ZD.bildModus = 'generieren'; // Punkt 4: "G ist Standard, sobald ein Layout gewaehlt ist"
+  zdLayoutBildRendern();
+}
+function zdBildModusSetzen(m) {
+  ZD.bildModus = m;
+  zdLayoutBildRendern();
+}
+function zdLayoutBildRendern() {
+  document.querySelectorAll('#zuordnendlg [data-layout]').forEach((b) => b.classList.toggle('aktiv', b.dataset.layout === ZD.layout));
+  document.querySelectorAll('#zuordnendlg [data-bild]').forEach((b) => b.classList.toggle('aktiv', b.dataset.bild === ZD.bildModus));
+  document.getElementById('zd_crop_wrap').style.display = ZD.bildModus === 'ausschneiden' ? 'block' : 'none';
+  document.getElementById('zd_eigenes_wrap').style.display = ZD.bildModus === 'eigenes' ? 'block' : 'none';
+  if (ZD.bildModus === 'ausschneiden') zdCropSicherstellen();
+}
+
+// Ausschneide-Rahmen: Rechteck in Prozent der angezeigten Bildflaeche
+// {x,y,w,h}. Wird nur neu zentriert, wenn noch keins existiert ODER sich
+// (ohne "freies Format") das Seitenverhaeltnis seit der letzten Berechnung
+// geaendert hat - ein bereits per Hand verschobener/skalierter Rahmen bleibt
+// beim blossen erneuten Oeffnen des Panels erhalten.
+function zdCropStandardRechteck(ratio) {
+  let w, h;
+  if (ratio >= 1) { w = 80; h = 80 / ratio; } else { h = 80; w = 80 * ratio; }
+  return { x: (100 - w) / 2, y: (100 - h) / 2, w, h };
+}
+function zdCropSicherstellen() {
+  const ratio = zdAktuellesVerhaeltnis();
+  const frei = document.getElementById('zd_crop_frei').checked;
+  if (!ZD.crop || (!frei && ZD.cropRatioFuer !== ratio)) {
+    ZD.crop = zdCropStandardRechteck(ratio);
+    ZD.cropRatioFuer = ratio;
+  }
+  zdCropRahmenZeichnen();
+}
+function zdCropRahmenZeichnen() {
+  if (!ZD.crop) return;
+  const r = document.getElementById('zd_crop_rahmen');
+  r.style.left = ZD.crop.x + '%'; r.style.top = ZD.crop.y + '%';
+  r.style.width = ZD.crop.w + '%'; r.style.height = ZD.crop.h + '%';
+}
+document.getElementById('zd_crop_frei').addEventListener('change', (e) => {
+  if (!e.target.checked) { ZD.crop = null; zdCropSicherstellen(); } // zurueck auf festes Verhaeltnis -> neu zentrieren
+});
+
+// Verschieben (Klick+Zug irgendwo im Rahmen) / Groesse aendern (Griff unten
+// rechts) - reine Mausbedienung, ein gemeinsamer Drag-Zustand fuer beides.
+let ZD_CROP_DRAG = null;
+document.getElementById('zd_crop_rahmen').addEventListener('mousedown', (e) => {
+  if (e.target.id === 'zd_crop_griff') return;
+  e.preventDefault();
+  ZD_CROP_DRAG = { modus: 'verschieben', startX: e.clientX, startY: e.clientY, startRect: { ...ZD.crop }, boxRect: document.getElementById('zd_crop_box').getBoundingClientRect() };
+});
+document.getElementById('zd_crop_griff').addEventListener('mousedown', (e) => {
+  e.preventDefault(); e.stopPropagation();
+  ZD_CROP_DRAG = { modus: 'groesse', startX: e.clientX, startY: e.clientY, startRect: { ...ZD.crop }, boxRect: document.getElementById('zd_crop_box').getBoundingClientRect() };
+});
+document.addEventListener('mousemove', (e) => {
+  if (!ZD_CROP_DRAG || !ZD.crop) return;
+  const { modus, startX, startY, startRect, boxRect } = ZD_CROP_DRAG;
+  const dxPct = (e.clientX - startX) / boxRect.width * 100;
+  const dyPct = (e.clientY - startY) / boxRect.height * 100;
+  if (modus === 'verschieben') {
+    ZD.crop.x = Math.max(0, Math.min(100 - startRect.w, startRect.x + dxPct));
+    ZD.crop.y = Math.max(0, Math.min(100 - startRect.h, startRect.y + dyPct));
+  } else if (document.getElementById('zd_crop_frei').checked) {
+    ZD.crop.w = Math.max(5, Math.min(100 - startRect.x, startRect.w + dxPct));
+    ZD.crop.h = Math.max(5, Math.min(100 - startRect.y, startRect.h + dyPct));
+  } else {
+    const ratio = zdAktuellesVerhaeltnis();
+    let w = Math.max(10, Math.min(100 - startRect.x, startRect.w + dxPct));
+    let h = w / ratio;
+    if (startRect.y + h > 100) { h = 100 - startRect.y; w = h * ratio; }
+    ZD.crop.w = w; ZD.crop.h = h;
+  }
+  zdCropRahmenZeichnen();
+});
+document.addEventListener('mouseup', () => { ZD_CROP_DRAG = null; });
+
+// Schneidet das ORIGINAL-Pinbild (selber Ursprung /bild/:id, Canvas bleibt
+// dadurch unbefleckt) serverfrei im Browser zu - Ergebnis ist eine
+// data:-URL, genau wie memetool es fuer vorab.bildOhneText erwartet.
+function zdCropDatenUrlErzeugen() {
+  const imgEl = document.getElementById('zd_crop_img');
+  if (!imgEl.naturalWidth) throw new Error('Originalbild noch nicht geladen - bitte kurz warten.');
+  const sx = Math.round(ZD.crop.x / 100 * imgEl.naturalWidth);
+  const sy = Math.round(ZD.crop.y / 100 * imgEl.naturalHeight);
+  const sw = Math.max(1, Math.round(ZD.crop.w / 100 * imgEl.naturalWidth));
+  const sh = Math.max(1, Math.round(ZD.crop.h / 100 * imgEl.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = sw; canvas.height = sh;
+  canvas.getContext('2d').drawImage(imgEl, sx, sy, sw, sh, 0, 0, sw, sh);
+  return canvas.toDataURL('image/jpeg', 0.92);
+}
+
+// Eigenes Bild: Strg+V (global, solange der Modus aktiv ist - kein Fokus auf
+// einem bestimmten Element noetig) ODER Reinziehen auf die Ablaeche.
+function zdEigenesBildAusDatei(datei) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    ZD.eigenesBildDataUrl = reader.result;
+    const vorschau = document.getElementById('zd_eigenes_preview');
+    vorschau.src = reader.result;
+    vorschau.style.display = '';
+    document.getElementById('zd_eigenes_hinweis').textContent = 'Bild übernommen - zum Ersetzen erneut reinziehen/einfügen.';
+  };
+  reader.readAsDataURL(datei);
+}
+document.getElementById('zd_eigenes_wrap').addEventListener('dragover', (e) => e.preventDefault());
+document.getElementById('zd_eigenes_wrap').addEventListener('drop', (e) => {
+  e.preventDefault();
+  const datei = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (datei) zdEigenesBildAusDatei(datei);
+});
+document.addEventListener('paste', (e) => {
+  if (!ZD.offen || ZD.bildModus !== 'eigenes') return;
+  const items = e.clipboardData && e.clipboardData.items;
+  if (!items) return;
+  for (const item of items) {
+    if (item.type.startsWith('image/')) {
+      const datei = item.getAsFile();
+      if (datei) { zdEigenesBildAusDatei(datei); e.preventDefault(); }
+      break;
+    }
+  }
+});
+
+// Nur gesetzt, wenn der Nutzer den Text wirklich veraendert hat (sonst
+// schickt zdVorabBauen() kein text-Feld mit, memetool nimmt dann den
+// automatisch erkannten Text aus vorab.analyse).
+function zdTextWurdeGeaendert() {
+  const akt = document.getElementById('zd_text').value.trim();
+  return !!akt && akt !== (ZD.germanTextAuto || '').trim();
+}
+
+// Baut den vorab-Teil des Imports aus dem aktuellen Dialog-Stand. Ohne jede
+// Auswahl UND ohne fertige Analyse -> undefined (genau wie bisher, kein
+// vorab-Feld). Ohne jede Auswahl, aber Analyse fertig -> trotzdem
+// {bild:'keins', analyse, [text]} mitschicken (spart memetools zweite
+// Analyse) - siehe Auftrag Punkt "Ohne jede Auswahl trotzdem vorab ...".
+function zdVorabBauen() {
+  const v = {};
+  if (ZD.layout) v.layout = ZD.layout;
+  if (ZD.bildModus === 'generieren') v.bild = 'generieren';
+  else if (ZD.bildModus === 'ausschneiden' && ZD.crop) { v.bild = 'eigenes'; v.bildOhneText = zdCropDatenUrlErzeugen(); }
+  else if (ZD.bildModus === 'eigenes' && ZD.eigenesBildDataUrl) { v.bild = 'eigenes'; v.bildOhneText = ZD.eigenesBildDataUrl; }
+  else if (ZD.bildModus === 'keins') v.bild = 'keins';
+  if (zdTextWurdeGeaendert()) v.text = document.getElementById('zd_text').value.trim();
+  const nichtsGewaehlt = !ZD.layout && !v.bild;
+  if (nichtsGewaehlt && !ZD.analyse) return undefined;
+  if (!v.bild) v.bild = 'keins';
+  if (ZD.analyse) v.analyse = ZD.analyse;
+  return v;
+}
+
+// Kleiner Hinweis im Erfolgs-Toast, was im Hintergrund laeuft. Voiceover
+// laeuft seit memetool Feste Regel #60 ohnehin IMMER automatisch nach der
+// Analyse (ausser Einstellung autoVoiceover=false) - unabhaengig davon, ob
+// hier ueberhaupt etwas gewaehlt wurde.
+function zdHintergrundHinweis(v) {
+  const teile = [];
+  if (!v || !v.analyse) teile.push('Analyse');
+  if (v && v.bild === 'generieren') teile.push('Bild');
+  teile.push('Voiceover');
+  return `${teile.join(' + ')} ${teile.length > 1 ? 'werden' : 'wird'} im Hintergrund erzeugt.`;
 }
 
 // Punkt 6: navigator.clipboard existiert nur in sicherem Kontext (HTTPS/
@@ -993,9 +1301,17 @@ document.addEventListener('keydown', (e) => {
   // Durchgehen/Lightbox, aus denen heraus er geoeffnet werden kann).
   if (ZD.offen) {
     if (e.key === 'Escape') { zdSchliessen(); e.preventDefault(); return; }
-    if (e.key === 'Enter') { zdEnterBestaetigen(); e.preventDefault(); return; }
-    if (e.key === 'ArrowDown') { zdAuswahlBewegen(1); e.preventDefault(); return; }
-    if (e.key === 'ArrowUp') { zdAuswahlBewegen(-1); e.preventDefault(); return; }
+    // Auftrag 2026-12-16, Punkt 5: im Textfeld ist Enter = Zeilenumbruch NUR
+    // mit Shift (default Browser-Verhalten, also hier nichts tun), sonst
+    // ueberall (auch im Textfeld selbst) speichert Enter wie bisher.
+    if (e.key === 'Enter') {
+      if (aktiv?.id === 'zd_text' && e.shiftKey) return;
+      zdEnterBestaetigen(); e.preventDefault(); return;
+    }
+    // Pfeiltasten hoch/runter navigieren sonst die Slot-Kandidaten - im neuen
+    // mehrzeiligen Textfeld muessen sie dagegen den Cursor bewegen koennen.
+    if (e.key === 'ArrowDown' && aktiv?.id !== 'zd_text') { zdAuswahlBewegen(1); e.preventDefault(); return; }
+    if (e.key === 'ArrowUp' && aktiv?.id !== 'zd_text') { zdAuswahlBewegen(-1); e.preventDefault(); return; }
     // Punkt 2: Zahlentasten setzen IMMER die Stufe, auch mit Cursor im
     // Suchfeld (dort werden nie Ziffern getippt) - Ausnahme ist das
     // Stufe-Feld selbst, das Ziffern weiterhin normal entgegennimmt.
@@ -1003,6 +1319,19 @@ document.addEventListener('keydown', (e) => {
       document.getElementById('zd_stufe').value = e.key === '0' ? 10 : e.key;
       e.preventDefault();
       return;
+    }
+    // Auftrag 2026-12-16, Punkt 3+4: Layout/Bild per Tastenkuerzel - NIE
+    // ausloesen, solange der Fokus in einem Eingabefeld liegt (Suchfeld/
+    // Stufe-Feld/Textfeld enthalten ganz normal Buchstaben wie t/d/s/g/a/e/k).
+    if (!(aktiv && ['INPUT', 'SELECT', 'TEXTAREA'].includes(aktiv.tagName))) {
+      const taste = e.key.toLowerCase();
+      if (taste === 't') { zdLayoutSetzen('textOben'); e.preventDefault(); return; }
+      if (taste === 'd') { zdLayoutSetzen('textDrauf'); e.preventDefault(); return; }
+      if (taste === 's') { zdLayoutSetzen('standard'); e.preventDefault(); return; }
+      if (taste === 'g') { zdBildModusSetzen('generieren'); e.preventDefault(); return; }
+      if (taste === 'a') { zdBildModusSetzen('ausschneiden'); e.preventDefault(); return; }
+      if (taste === 'e') { zdBildModusSetzen('eigenes'); e.preventDefault(); return; }
+      if (taste === 'k') { zdBildModusSetzen('keins'); e.preventDefault(); return; }
     }
     return;
   }
@@ -1092,7 +1421,7 @@ function lightboxRendern() {
     <dt>Wortanzahl im Bild</dt><dd>${m.wortanzahl_im_bild ?? '–'}</dd>
     <dt>Kurzbeschreibung</dt><dd>${m.kurzbeschreibung || '–'}</dd>
     <dt>Suchbegriff</dt><dd>${m.suchbegriff || '–'}</dd>
-    <dt>Quelle</dt><dd>${m.quelle || '–'}</dd>
+    <dt>Quelle</dt><dd>${m.vonDir ? '📌 von dir (eigenes Board)' : (m.quelle || '–')}</dd>
   `;
   ST.ausgewaehlt = LB.index; auswahlAnzeigen();
   bilderVorladenAbIndex(LB.index + 1);
@@ -1157,7 +1486,8 @@ function durchgehenRendern() {
   // beim schnellen Durchklicken reicht das, ein exakter Re-Fetch pro
   // Tastendruck waere fuer "ein Meme pro Sekunde" zu langsam.
   const offenText = DG.offenAnzahl != null ? Math.max(0, DG.offenAnzahl - DG.entschiedenAnzahl) : '?';
-  document.getElementById('dg_status').textContent = `${offenText} offen · ${DG.entschiedenAnzahl} entschieden`;
+  const vonDirText = m.vonDir ? '📌 von dir · ' : '';
+  document.getElementById('dg_status').textContent = `${vonDirText}${offenText} offen · ${DG.entschiedenAnzahl} entschieden`;
   bilderVorladenAbIndex(DG.index + 1);
 }
 

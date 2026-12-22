@@ -1,0 +1,1371 @@
+{
+  "teil1Treffer": [
+    {
+      "pfad": "client_context.user.has_quicksave_board",
+      "key": "has_quicksave_board",
+      "beispielWert": true,
+      "resourceUrl": "https://de.pinterest.com/resource/ApiResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22url%22%3A%22%2Fv3%2Fusers%2Fme%2F%22%2C%22data%22%3A%7B%22fields%22%3A%5B%22user.full_name%22%2C%22user.email%22%2C%22user.is_name_eligible_for_lead_form_autofill%22%2C%22user.is_email_eligible_for_lead_form_autofill%22%5D%7D%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044654",
+      "anzahl": 157
+    },
+    {
+      "pfad": "resource_response.data.last_pin_save_time",
+      "key": "last_pin_save_time",
+      "beispielWert": "Wed, 03 Jun 2026 14:59:32 +0000",
+      "resourceUrl": "https://de.pinterest.com/resource/UserResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22field_set_key%22%3A%22profile%22%2C%22username%22%3A%22kilihildmann%22%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044682",
+      "anzahl": 7
+    },
+    {
+      "pfad": "resource_response.data.items[0].image_preview_pins[0].repin_count",
+      "key": "repin_count",
+      "beispielWert": 992,
+      "resourceUrl": "https://de.pinterest.com/resource/AdvancedTypeaheadResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22term%22%3A%22%22%2C%22pin_scope%22%3A%22pins%22%2C%22autocomplete_request_surface%22%3A0%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044721",
+      "anzahl": 20
+    },
+    {
+      "pfad": "resource_response.data.items[0].image_preview_pins[0].is_repin",
+      "key": "is_repin",
+      "beispielWert": false,
+      "resourceUrl": "https://de.pinterest.com/resource/AdvancedTypeaheadResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22term%22%3A%22%22%2C%22pin_scope%22%3A%22pins%22%2C%22autocomplete_request_surface%22%3A0%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044721",
+      "anzahl": 20
+    },
+    {
+      "pfad": "resource.options.extra_context.did_repin",
+      "key": "did_repin",
+      "beispielWert": false,
+      "resourceUrl": "https://de.pinterest.com/resource/UserExperienceResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22placement_ids%22%3A%5B12%5D%2C%22extra_context%22%3A%7B%22pin_id%22%3A%22387098530488589040%22%2C%22did_long_clickthrough%22%3Afalse%2C%22did_pin_clickthrough%22%3Afalse%2C%22did_repin%22%3Afalse%2C%22is_own_or_group_pin%22%3Afalse%2C%22login_page_type%22%3A%22unknown%22%2C%22is_creator_card_shown%22%3Afalse%7D%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044796",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data.save_behavior",
+      "key": "save_behavior",
+      "beispielWert": 1,
+      "resourceUrl": "https://de.pinterest.com/resource/UserResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22field_set_key%22%3A%22save_behavior%22%2C%22user_id%22%3A%22966374169950344818%22%7D%2C%22context%22%3A%7B%7D%7D&_=1794597045392",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.weights.STORY.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 8,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.weights.STORY.REACT_WEIGHT",
+      "key": "REACT_WEIGHT",
+      "beispielWert": 10,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.weights.STORY.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 133.2195,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.weights.VIDEO.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 8,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.weights.VIDEO.REACT_WEIGHT",
+      "key": "REACT_WEIGHT",
+      "beispielWert": 10,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.weights.VIDEO.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 109.53585,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.weights.PRODUCT_TRUSTWORTHY.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 8,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.weights.PRODUCT_TRUSTWORTHY.REACT_WEIGHT",
+      "key": "REACT_WEIGHT",
+      "beispielWert": 10,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.weights.PRODUCT_TRUSTWORTHY.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 133.82955,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.weights.ORGANIC.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 8,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.weights.ORGANIC.REACT_WEIGHT",
+      "key": "REACT_WEIGHT",
+      "beispielWert": 10,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.weights.ORGANIC.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 118.06620000000001,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_RESURRECTED.STORY.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 1,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_RESURRECTED.STORY.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 0.67,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_RESURRECTED.VIDEO.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 1,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_RESURRECTED.VIDEO.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 0.67,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_RESURRECTED.PRODUCT_TRUSTWORTHY.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 1,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_RESURRECTED.PRODUCT_TRUSTWORTHY.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 0.67,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_RESURRECTED.ORGANIC.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 1,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_RESURRECTED.ORGANIC.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 0.67,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_MARGINAL.STORY.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 1.5,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_MARGINAL.STORY.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 1,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_MARGINAL.VIDEO.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 1.5,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_MARGINAL.VIDEO.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 1,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_MARGINAL.PRODUCT_TRUSTWORTHY.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 1.5,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_MARGINAL.PRODUCT_TRUSTWORTHY.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 1,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_MARGINAL.ORGANIC.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 1.5,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_MARGINAL.ORGANIC.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 1,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_CORE.STORY.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 0.8,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_CORE.STORY.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 1.5,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_CORE.VIDEO.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 0.8,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_CORE.VIDEO.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 1.5,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_CORE.PRODUCT_TRUSTWORTHY.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 0.8,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_CORE.PRODUCT_TRUSTWORTHY.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 1.5,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_CORE.ORGANIC.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 0.8,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_CORE.ORGANIC.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 1.5,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.SEARCH.STORY.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 2,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.SEARCH.VIDEO.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 2,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.SEARCH.PRODUCT_TRUSTWORTHY.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 1.45,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.SEARCH.ORGANIC.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 1.8,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.SEARCH.ORGANIC.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 2,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_CASUAL.STORY.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 0.8,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_CASUAL.STORY.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 1.5,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_CASUAL.VIDEO.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 0.8,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_CASUAL.VIDEO.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 1.5,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_CASUAL.PRODUCT_TRUSTWORTHY.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 0.8,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_CASUAL.PRODUCT_TRUSTWORTHY.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 1.5,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_CASUAL.ORGANIC.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 0.8,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_CASUAL.ORGANIC.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 1.5,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_NEW.STORY.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 1.11,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_NEW.STORY.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 0.67,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_NEW.VIDEO.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 1.11,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_NEW.VIDEO.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 0.67,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_NEW.PRODUCT_TRUSTWORTHY.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 1.11,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_NEW.PRODUCT_TRUSTWORTHY.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 0.67,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_NEW.ORGANIC.SAVE_TO_DEVICE_WEIGHT",
+      "key": "SAVE_TO_DEVICE_WEIGHT",
+      "beispielWert": 1.11,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].aux_fields.utility_config.boosts.USER_STATE_NEW.ORGANIC.REPIN_WEIGHT",
+      "key": "REPIN_WEIGHT",
+      "beispielWert": 0.67,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[1].aggregated_pin_data",
+      "key": "aggregated_pin_data",
+      "beispielWert": "{\"node_id\":\"QWdncmVnYXRlZFBpbkRhdGE6NTM0MDM5OTc3NzcyMjk3NzUyOQ==\",\"id\":\"5340399777722977529\",\"aggregated_stats\":{\"saves\":181,\"done\":0},\"is_shop_the_look\":false}",
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 232
+    },
+    {
+      "pfad": "resource_response.data[1].aggregated_pin_data.aggregated_stats",
+      "key": "aggregated_stats",
+      "beispielWert": "{\"saves\":181,\"done\":0}",
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 232
+    },
+    {
+      "pfad": "resource_response.data[1].aggregated_pin_data.aggregated_stats.saves",
+      "key": "saves",
+      "beispielWert": 181,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 232
+    },
+    {
+      "pfad": "resource_response.data[1].is_repin",
+      "key": "is_repin",
+      "beispielWert": false,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 232
+    },
+    {
+      "pfad": "resource_response.data[1].is_eligible_for_aggregated_comments",
+      "key": "is_eligible_for_aggregated_comments",
+      "beispielWert": true,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22context_near_dup_image_sigs%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597044800",
+      "anzahl": 232
+    },
+    {
+      "pfad": "EMBEDDED.otaData.deltas.A team member selected you to help set up conversion tracking for your business on Pinterest. Conversion tracking helps you see what people do after interacting with your Pins or ads, like visiting your website, adding an item to their cart, or making a purchase. --- MerchantSetupWizard.Guide.ConversionEmailBody",
+      "key": "A team member selected you to help set up conversion tracking for your business on Pinterest. Conversion tracking helps you see what people do after interacting with your Pins or ads, like visiting your website, adding an item to their cart, or making a purchase. --- MerchantSetupWizard.Guide.ConversionEmailBody",
+      "beispielWert": "Ein Teammitglied hat dich ausgewählt, um bei der Einrichtung des Conversion-Trackings für dein Unternehmen auf Pinterest zu helfen. Mit dem Conversion-Tracking kannst du sehen, was Nutzer tun, nachdem sie mit deinen Pins oder Anzeigen interagiert haben – zum Beispiel deine Website besuchen, einen Artikel in den Warenkorb legen oder einen Kauf tätigen.",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "EMBEDDED.otaData.deltas.Ad group {{ adGroupId }} and ad {{ adId }} were created. --- [m10n] BulkEditor.BulkErrorsTable.SavedAdGroupAndAd",
+      "key": "Ad group {{ adGroupId }} and ad {{ adId }} were created. --- [m10n] BulkEditor.BulkErrorsTable.SavedAdGroupAndAd",
+      "beispielWert": "Anzeigengruppe {{ adGroupId }} und Anzeige {{ adId }} wurden erstellt.",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "EMBEDDED.otaData.deltas.Ad {{ adId }} was created. --- [m10n] BulkEditor.BulkErrorsTable.SavedAd",
+      "key": "Ad {{ adId }} was created. --- [m10n] BulkEditor.BulkErrorsTable.SavedAd",
+      "beispielWert": "Die Anzeige {{ adId }} wurde erstellt.",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "EMBEDDED.otaData.deltas.Campaign {{ campaignId }}, ad group {{ adGroupId }}, and ad {{ adId }} were created. --- [m10n] BulkEditor.BulkErrorsTable.SavedCampaignAdGroupAndAd",
+      "key": "Campaign {{ campaignId }}, ad group {{ adGroupId }}, and ad {{ adId }} were created. --- [m10n] BulkEditor.BulkErrorsTable.SavedCampaignAdGroupAndAd",
+      "beispielWert": "Kampagne {{ campaignId }}, Anzeigengruppe {{ adGroupId }} und Anzeige {{ adId }} wurden erstellt.",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "EMBEDDED.otaData.deltas.Which do you like more? --- klpCommunityPoll.question",
+      "key": "Which do you like more? --- klpCommunityPoll.question",
+      "beispielWert": "Welcher gefällt dir besser?",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.currentUserTracker.savedPins",
+      "key": "savedPins",
+      "beispielWert": "[]",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.currentUserTracker.saveAttemptCountDweb",
+      "key": "saveAttemptCountDweb",
+      "beispielWert": 0,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.currentUserTracker.saveAttemptCountMweb",
+      "key": "saveAttemptCountMweb",
+      "beispielWert": 0,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.387098530488589040.reaction_counts",
+      "key": "reaction_counts",
+      "beispielWert": "{\"1\":293}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.387098530488589040.aggregated_pin_data",
+      "key": "aggregated_pin_data",
+      "beispielWert": "{\"node_id\":\"QWdncmVnYXRlZFBpbkRhdGE6NTM3OTc3MzczMTY2MDk1MDI3MA==\",\"id\":\"5379773731660950270\",\"creator_analytics\":null,\"did_it_data\":{\"recommend_scores\":[{\"score\":1,\"count\":0},{\"score\":0.5,\"count\":0},{\"score\":0,\"count\":0}],\"images_count\":0,\"type\":\"aggregateddiditdata\",\"user_count\":0,\"recommended_coun",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.387098530488589040.aggregated_pin_data.aggregated_stats",
+      "key": "aggregated_stats",
+      "beispielWert": "{\"saves\":748,\"done\":0}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.387098530488589040.aggregated_pin_data.aggregated_stats.saves",
+      "key": "saves",
+      "beispielWert": 748,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.387098530488589040.reaction_by_me",
+      "key": "reaction_by_me",
+      "beispielWert": 0,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.387098530488589040.highlighted_aggregated_comments",
+      "key": "highlighted_aggregated_comments",
+      "beispielWert": "[]",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.387098530488589040.is_eligible_for_aggregated_comments",
+      "key": "is_eligible_for_aggregated_comments",
+      "beispielWert": true,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.387098530488589040.repin_count",
+      "key": "repin_count",
+      "beispielWert": 287,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.387098530488589040.is_repin",
+      "key": "is_repin",
+      "beispielWert": false,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"387098530488589040\"],[\"noCache\",true]].data.reaction_counts",
+      "key": "reaction_counts",
+      "beispielWert": "{\"1\":293}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"387098530488589040\"],[\"noCache\",true]].data.aggregated_pin_data",
+      "key": "aggregated_pin_data",
+      "beispielWert": "{\"node_id\":\"QWdncmVnYXRlZFBpbkRhdGE6NTM3OTc3MzczMTY2MDk1MDI3MA==\",\"id\":\"5379773731660950270\",\"creator_analytics\":null,\"did_it_data\":{\"recommend_scores\":[{\"score\":1,\"count\":0},{\"score\":0.5,\"count\":0},{\"score\":0,\"count\":0}],\"images_count\":0,\"type\":\"aggregateddiditdata\",\"user_count\":0,\"recommended_coun",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"387098530488589040\"],[\"noCache\",true]].data.aggregated_pin_data.aggregated_stats",
+      "key": "aggregated_stats",
+      "beispielWert": "{\"saves\":748,\"done\":0}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"387098530488589040\"],[\"noCache\",true]].data.aggregated_pin_data.aggregated_stats.saves",
+      "key": "saves",
+      "beispielWert": 748,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"387098530488589040\"],[\"noCache\",true]].data.reaction_by_me",
+      "key": "reaction_by_me",
+      "beispielWert": 0,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"387098530488589040\"],[\"noCache\",true]].data.highlighted_aggregated_comments",
+      "key": "highlighted_aggregated_comments",
+      "beispielWert": "[]",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"387098530488589040\"],[\"noCache\",true]].data.is_eligible_for_aggregated_comments",
+      "key": "is_eligible_for_aggregated_comments",
+      "beispielWert": true,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"387098530488589040\"],[\"noCache\",true]].data.repin_count",
+      "key": "repin_count",
+      "beispielWert": 287,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"387098530488589040\"],[\"noCache\",true]].data.is_repin",
+      "key": "is_repin",
+      "beispielWert": false,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.seeMorePinInjection",
+      "key": "seeMorePinInjection",
+      "beispielWert": "{\"injectionsByTarget\":{},\"injectedPinIdByHost\":{},\"animatedHostIds\":{}}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.session.isDataSaver",
+      "key": "isDataSaver",
+      "beispielWert": false,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.ui.postRepinMoreIdeasUpsell",
+      "key": "postRepinMoreIdeasUpsell",
+      "beispielWert": "{\"recentSaves\":[],\"recentUpsell\":{}}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.ui.postRepinMoreIdeasUpsell.recentSaves",
+      "key": "recentSaves",
+      "beispielWert": "[]",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.users.966374169950344818.has_quicksave_board",
+      "key": "has_quicksave_board",
+      "beispielWert": true,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.upsell.pinSaveCount",
+      "key": "pinSaveCount",
+      "beispielWert": 0,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.upsell.showSaveModal",
+      "key": "showSaveModal",
+      "beispielWert": false,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.upsell.clickContextMenuSaveButton",
+      "key": "clickContextMenuSaveButton",
+      "beispielWert": false,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.upsell.clickCloseUpContextMenuSaveButton",
+      "key": "clickCloseUpContextMenuSaveButton",
+      "beispielWert": false,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.upsell.mWeb.pinSaveCount",
+      "key": "pinSaveCount",
+      "beispielWert": 0,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[3].objects[0].action.quick_save_icon",
+      "key": "quick_save_icon",
+      "beispielWert": 1,
+      "resourceUrl": "https://de.pinterest.com/resource/RelatedModulesResource/get/?source_url=%2Fpin%2F387098530488589040%2F&data=%7B%22options%22%3A%7B%22additional_fields%22%3A%5B%22pin.gen_ai_topics%22%5D%2C%22pin_id%22%3A%22387098530488589040%22%2C%22context_pin_ids%22%3A%5B%5D%2C%22homefeed_source_sig%22%3Anull%2C%22page_size%22%3A12%2C%22search_query%22%3A%22%22%2C%22source%22%3A%22deep_linking%22%2C%22top_level_source%22%3A%22deep_linking%22%2C%22top_level_source_depth%22%3A1%2C%22is_pdp%22%3Afalse%2C%22bookmarks%22%3A%5B%22Y2JVSG81UkZGVlJrTlJWVVpDVVZWU1Fsb3dSa0phTUVaQ1VWVkdNMVJyUmtKVlZXeEVaREJHUWxGVlJrcFJWVVpDVVd0T1FsRlZSa0pVTUdoQ1pWZE9SMDlZWkZwV01sSnpWREp3ZDFWVk1YTlJhMVpxWWxkM2VWZHNhRXRVTWtsNVZXMTRVR0pWTVROWGJYQlNaVVpzTmxOdGVFOVNSbkJ6VkZod2NtVkZOSGxYYlhCT1ZrZE5NVmRyVW1wT1JURllVbTFzVDFKSGVIRlViRkpHVGxWR1FsRlZSWGRhTUVaQ1VWVkdSbVZWVGpOUlZWcENVVlZHUWxKWGVHRlhiSEIwWTBWd1RsSlVSbkJhUlZwaFVXeENWMDlJYUU1aVJHZ3dWRlpHUWxCWWQzaFBSRTB6VGtSSk1rOUVSWHBQUkdONlRucEpla3RyWkZKVVEzQTRUWHBzYUU5RVVUQlpWMUV4VDBSa2JFNXFaelJhYWtadFdtcENhRTFVUW14YVJHczBUVlJDYTFreVNYZE5WRUV5V21wS2EwMVVaekZOVkdONlRYcEpNVmxVWTNoTmJVWnBXVmRWTUZscWJHbFBSRUpzVG01NFQxSldaRGc9fFVIbzVWMWRYV25GVFZFSk9XVzVTVjFGVU1XWk5WRXBtVEZSR09FMVVaM3BPZWxGNVRtcG5lRTE2WnpOTmVtTjVUWGx3U0ZWVmQzRm1SMFY1V2tkVmVscEVhRzFOVjFVMVRrUk9hRTFVV21sUFYwVTBXV3BPYTA1RVZYZGFSR3Q2VFhwUk1rNUVZelZhVjFwcVdtMU9hazFVVVRCWmVrWnBUMVJGZWxscVNtcFpla0pwV20xU2FrMUViR3hhVkVJNFZHdFdXR1pCUFQwPXxOb25lfDE4Mzc0MjY4MTM4NzM3MjMqR1FMKnw2Yzk0ZTI0NGZhZWE4ZmZjMTAzNmYyNTcwYjI1NDAxZTI0OWQxYWQ3MTY1YjljODc5NDZjYThiMmMzMjNlNTc5fE5FV3w%3D%22%5D%7D%2C%22context%22%3A%7B%7D%7D&_=1794597046567",
+      "anzahl": 20
+    },
+    {
+      "pfad": "resource_response.data[0].reaction_by_me",
+      "key": "reaction_by_me",
+      "beispielWert": 0,
+      "resourceUrl": "https://de.pinterest.com/resource/UnifiedCommentsResource/get/?source_url=%2Fpin%2F15129348738212172%2F&data=%7B%22options%22%3A%7B%22aggregated_pin_id%22%3A%225103958862663309297%22%2C%22comment_featured_ids%22%3A%5B%5D%2C%22page_size%22%3A10%2C%22redux_normalize_feed%22%3Atrue%2C%22is_reversed%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597065818",
+      "anzahl": 8
+    },
+    {
+      "pfad": "resource_response.data[0].reaction_counts",
+      "key": "reaction_counts",
+      "beispielWert": "{\"1\":6}",
+      "resourceUrl": "https://de.pinterest.com/resource/UnifiedCommentsResource/get/?source_url=%2Fpin%2F15129348738212172%2F&data=%7B%22options%22%3A%7B%22aggregated_pin_id%22%3A%225103958862663309297%22%2C%22comment_featured_ids%22%3A%5B%5D%2C%22page_size%22%3A10%2C%22redux_normalize_feed%22%3Atrue%2C%22is_reversed%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597065818",
+      "anzahl": 8
+    },
+    {
+      "pfad": "resource.options.aggregated_pin_id",
+      "key": "aggregated_pin_id",
+      "beispielWert": "5103958862663309297",
+      "resourceUrl": "https://de.pinterest.com/resource/UnifiedCommentsResource/get/?source_url=%2Fpin%2F15129348738212172%2F&data=%7B%22options%22%3A%7B%22aggregated_pin_id%22%3A%225103958862663309297%22%2C%22comment_featured_ids%22%3A%5B%5D%2C%22page_size%22%3A10%2C%22redux_normalize_feed%22%3Atrue%2C%22is_reversed%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597065818",
+      "anzahl": 2
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.15129348738212172.reaction_by_me",
+      "key": "reaction_by_me",
+      "beispielWert": 0,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.15129348738212172.is_eligible_for_aggregated_comments",
+      "key": "is_eligible_for_aggregated_comments",
+      "beispielWert": true,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.15129348738212172.repin_count",
+      "key": "repin_count",
+      "beispielWert": 592,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.15129348738212172.aggregated_pin_data",
+      "key": "aggregated_pin_data",
+      "beispielWert": "{\"node_id\":\"QWdncmVnYXRlZFBpbkRhdGE6NTEwMzk1ODg2MjY2MzMwOTI5Nw==\",\"id\":\"5103958862663309297\",\"has_xy_tags\":false,\"is_shop_the_look\":false,\"creator_analytics\":null,\"aggregated_stats\":{\"saves\":6545,\"done\":0},\"did_it_data\":{\"videos_count\":0,\"details_count\":0,\"recommended_count\":0,\"tags\":[],\"user_count\"",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.15129348738212172.aggregated_pin_data.aggregated_stats",
+      "key": "aggregated_stats",
+      "beispielWert": "{\"saves\":6545,\"done\":0}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.15129348738212172.aggregated_pin_data.aggregated_stats.saves",
+      "key": "saves",
+      "beispielWert": 6545,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.15129348738212172.highlighted_aggregated_comments",
+      "key": "highlighted_aggregated_comments",
+      "beispielWert": "[]",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.15129348738212172.reaction_counts",
+      "key": "reaction_counts",
+      "beispielWert": "{\"1\":463}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.15129348738212172.is_repin",
+      "key": "is_repin",
+      "beispielWert": true,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"15129348738212172\"],[\"noCache\",true]].data.reaction_by_me",
+      "key": "reaction_by_me",
+      "beispielWert": 0,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"15129348738212172\"],[\"noCache\",true]].data.is_eligible_for_aggregated_comments",
+      "key": "is_eligible_for_aggregated_comments",
+      "beispielWert": true,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"15129348738212172\"],[\"noCache\",true]].data.repin_count",
+      "key": "repin_count",
+      "beispielWert": 592,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"15129348738212172\"],[\"noCache\",true]].data.aggregated_pin_data",
+      "key": "aggregated_pin_data",
+      "beispielWert": "{\"node_id\":\"QWdncmVnYXRlZFBpbkRhdGE6NTEwMzk1ODg2MjY2MzMwOTI5Nw==\",\"id\":\"5103958862663309297\",\"has_xy_tags\":false,\"is_shop_the_look\":false,\"creator_analytics\":null,\"aggregated_stats\":{\"saves\":6545,\"done\":0},\"did_it_data\":{\"videos_count\":0,\"details_count\":0,\"recommended_count\":0,\"tags\":[],\"user_count\"",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"15129348738212172\"],[\"noCache\",true]].data.aggregated_pin_data.aggregated_stats",
+      "key": "aggregated_stats",
+      "beispielWert": "{\"saves\":6545,\"done\":0}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"15129348738212172\"],[\"noCache\",true]].data.aggregated_pin_data.aggregated_stats.saves",
+      "key": "saves",
+      "beispielWert": 6545,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"15129348738212172\"],[\"noCache\",true]].data.highlighted_aggregated_comments",
+      "key": "highlighted_aggregated_comments",
+      "beispielWert": "[]",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"15129348738212172\"],[\"noCache\",true]].data.reaction_counts",
+      "key": "reaction_counts",
+      "beispielWert": "{\"1\":463}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"15129348738212172\"],[\"noCache\",true]].data.is_repin",
+      "key": "is_repin",
+      "beispielWert": true,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730693977250.repin_count",
+      "key": "repin_count",
+      "beispielWert": 1037,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730693977250.aggregated_pin_data",
+      "key": "aggregated_pin_data",
+      "beispielWert": "{\"node_id\":\"QWdncmVnYXRlZFBpbkRhdGE6NTE3NjQxNzk1NzQzMzEwNDM1Mg==\",\"comment_count\":0,\"id\":\"5176417957433104352\",\"is_shop_the_look\":false,\"aggregated_stats\":{\"saves\":1053,\"done\":0},\"creator_analytics\":null,\"did_it_data\":{\"responses_count\":0,\"type\":\"aggregateddiditdata\",\"recommend_scores\":[{\"score\":1,\"",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730693977250.aggregated_pin_data.aggregated_stats",
+      "key": "aggregated_stats",
+      "beispielWert": "{\"saves\":1053,\"done\":0}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730693977250.aggregated_pin_data.aggregated_stats.saves",
+      "key": "saves",
+      "beispielWert": 1053,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730693977250.is_eligible_for_aggregated_comments",
+      "key": "is_eligible_for_aggregated_comments",
+      "beispielWert": true,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730693977250.reaction_by_me",
+      "key": "reaction_by_me",
+      "beispielWert": 0,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730693977250.is_repin",
+      "key": "is_repin",
+      "beispielWert": false,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730693977250.highlighted_aggregated_comments",
+      "key": "highlighted_aggregated_comments",
+      "beispielWert": "[]",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730693977250.reaction_counts",
+      "key": "reaction_counts",
+      "beispielWert": "{\"1\":527}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730693977250\"],[\"noCache\",true]].data.repin_count",
+      "key": "repin_count",
+      "beispielWert": 1037,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730693977250\"],[\"noCache\",true]].data.aggregated_pin_data",
+      "key": "aggregated_pin_data",
+      "beispielWert": "{\"node_id\":\"QWdncmVnYXRlZFBpbkRhdGE6NTE3NjQxNzk1NzQzMzEwNDM1Mg==\",\"comment_count\":0,\"id\":\"5176417957433104352\",\"is_shop_the_look\":false,\"aggregated_stats\":{\"saves\":1053,\"done\":0},\"creator_analytics\":null,\"did_it_data\":{\"responses_count\":0,\"type\":\"aggregateddiditdata\",\"recommend_scores\":[{\"score\":1,\"",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730693977250\"],[\"noCache\",true]].data.aggregated_pin_data.aggregated_stats",
+      "key": "aggregated_stats",
+      "beispielWert": "{\"saves\":1053,\"done\":0}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730693977250\"],[\"noCache\",true]].data.aggregated_pin_data.aggregated_stats.saves",
+      "key": "saves",
+      "beispielWert": 1053,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730693977250\"],[\"noCache\",true]].data.is_eligible_for_aggregated_comments",
+      "key": "is_eligible_for_aggregated_comments",
+      "beispielWert": true,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730693977250\"],[\"noCache\",true]].data.reaction_by_me",
+      "key": "reaction_by_me",
+      "beispielWert": 0,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730693977250\"],[\"noCache\",true]].data.is_repin",
+      "key": "is_repin",
+      "beispielWert": false,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730693977250\"],[\"noCache\",true]].data.highlighted_aggregated_comments",
+      "key": "highlighted_aggregated_comments",
+      "beispielWert": "[]",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730693977250\"],[\"noCache\",true]].data.reaction_counts",
+      "key": "reaction_counts",
+      "beispielWert": "{\"1\":527}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "resource_response.data[0].objects[0].reaction_counts",
+      "key": "reaction_counts",
+      "beispielWert": "{\"1\":2}",
+      "resourceUrl": "https://de.pinterest.com/resource/ApiResource/get/",
+      "anzahl": 5
+    },
+    {
+      "pfad": "resource_response.data[0].objects[0].is_repin",
+      "key": "is_repin",
+      "beispielWert": false,
+      "resourceUrl": "https://de.pinterest.com/resource/ApiResource/get/",
+      "anzahl": 5
+    },
+    {
+      "pfad": "resource_response.data[0].objects[0].aggregated_pin_data",
+      "key": "aggregated_pin_data",
+      "beispielWert": "{\"node_id\":\"QWdncmVnYXRlZFBpbkRhdGE6Mzc5MTY2NzU2ODU4NzY3MjMyMA==\",\"is_shop_the_look\":false,\"creator_analytics\":null,\"id\":\"3791667568587672320\",\"aggregated_stats\":{\"saves\":6,\"done\":0}}",
+      "resourceUrl": "https://de.pinterest.com/resource/ApiResource/get/",
+      "anzahl": 5
+    },
+    {
+      "pfad": "resource_response.data[0].objects[0].aggregated_pin_data.aggregated_stats",
+      "key": "aggregated_stats",
+      "beispielWert": "{\"saves\":6,\"done\":0}",
+      "resourceUrl": "https://de.pinterest.com/resource/ApiResource/get/",
+      "anzahl": 5
+    },
+    {
+      "pfad": "resource_response.data[0].objects[0].aggregated_pin_data.aggregated_stats.saves",
+      "key": "saves",
+      "beispielWert": 6,
+      "resourceUrl": "https://de.pinterest.com/resource/ApiResource/get/",
+      "anzahl": 5
+    },
+    {
+      "pfad": "resource_response.data[0].objects[1].rich_summary.aggregate_rating",
+      "key": "aggregate_rating",
+      "beispielWert": "{\"name\":null,\"rating_distribution\":[],\"id\":\"264666458463104\",\"type\":\"aggregateratingmetadata\"}",
+      "resourceUrl": "https://de.pinterest.com/resource/ApiResource/get/",
+      "anzahl": 4
+    },
+    {
+      "pfad": "resource_response.data[0].liked_by_me",
+      "key": "liked_by_me",
+      "beispielWert": false,
+      "resourceUrl": "https://de.pinterest.com/resource/UnifiedCommentsResource/get/?source_url=%2Fpin%2F6614730696575916%2F&data=%7B%22options%22%3A%7B%22aggregated_pin_id%22%3A%225249575042328613262%22%2C%22comment_featured_ids%22%3A%5B%5D%2C%22page_size%22%3A10%2C%22redux_normalize_feed%22%3Atrue%2C%22is_reversed%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597133622",
+      "anzahl": 1
+    },
+    {
+      "pfad": "resource_response.data[0].like_count",
+      "key": "like_count",
+      "beispielWert": 1472,
+      "resourceUrl": "https://de.pinterest.com/resource/UnifiedCommentsResource/get/?source_url=%2Fpin%2F6614730696575916%2F&data=%7B%22options%22%3A%7B%22aggregated_pin_id%22%3A%225249575042328613262%22%2C%22comment_featured_ids%22%3A%5B%5D%2C%22page_size%22%3A10%2C%22redux_normalize_feed%22%3Atrue%2C%22is_reversed%22%3Afalse%7D%2C%22context%22%3A%7B%7D%7D&_=1794597133622",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730696575916.aggregated_pin_data",
+      "key": "aggregated_pin_data",
+      "beispielWert": "{\"node_id\":\"QWdncmVnYXRlZFBpbkRhdGE6NTI0OTU3NTA0MjMyODYxMzI2Mg==\",\"id\":\"5249575042328613262\",\"is_shop_the_look\":false,\"has_xy_tags\":false,\"did_it_data\":{\"responses_count\":0,\"user_count\":70,\"details_count\":45,\"recommended_count\":70,\"images_count\":70,\"type\":\"aggregateddiditdata\",\"rating\":-1,\"recommend",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730696575916.aggregated_pin_data.aggregated_stats",
+      "key": "aggregated_stats",
+      "beispielWert": "{\"saves\":66537,\"done\":70}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730696575916.aggregated_pin_data.aggregated_stats.saves",
+      "key": "saves",
+      "beispielWert": 66537,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730696575916.reaction_counts",
+      "key": "reaction_counts",
+      "beispielWert": "{\"1\":60589,\"5\":303,\"7\":1,\"11\":8,\"13\":10}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730696575916.reaction_by_me",
+      "key": "reaction_by_me",
+      "beispielWert": 0,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730696575916.is_repin",
+      "key": "is_repin",
+      "beispielWert": true,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730696575916.repin_count",
+      "key": "repin_count",
+      "beispielWert": 11300,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730696575916.is_eligible_for_aggregated_comments",
+      "key": "is_eligible_for_aggregated_comments",
+      "beispielWert": true,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.pins.6614730696575916.highlighted_aggregated_comments",
+      "key": "highlighted_aggregated_comments",
+      "beispielWert": "[]",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730696575916\"],[\"noCache\",true]].data.aggregated_pin_data",
+      "key": "aggregated_pin_data",
+      "beispielWert": "{\"node_id\":\"QWdncmVnYXRlZFBpbkRhdGE6NTI0OTU3NTA0MjMyODYxMzI2Mg==\",\"id\":\"5249575042328613262\",\"is_shop_the_look\":false,\"has_xy_tags\":false,\"did_it_data\":{\"responses_count\":0,\"user_count\":70,\"details_count\":45,\"recommended_count\":70,\"images_count\":70,\"type\":\"aggregateddiditdata\",\"rating\":-1,\"recommend",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730696575916\"],[\"noCache\",true]].data.aggregated_pin_data.aggregated_stats",
+      "key": "aggregated_stats",
+      "beispielWert": "{\"saves\":66537,\"done\":70}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730696575916\"],[\"noCache\",true]].data.aggregated_pin_data.aggregated_stats.saves",
+      "key": "saves",
+      "beispielWert": 66537,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730696575916\"],[\"noCache\",true]].data.reaction_counts",
+      "key": "reaction_counts",
+      "beispielWert": "{\"1\":60589,\"5\":303,\"7\":1,\"11\":8,\"13\":10}",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730696575916\"],[\"noCache\",true]].data.reaction_by_me",
+      "key": "reaction_by_me",
+      "beispielWert": 0,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730696575916\"],[\"noCache\",true]].data.is_repin",
+      "key": "is_repin",
+      "beispielWert": true,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730696575916\"],[\"noCache\",true]].data.repin_count",
+      "key": "repin_count",
+      "beispielWert": 11300,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730696575916\"],[\"noCache\",true]].data.is_eligible_for_aggregated_comments",
+      "key": "is_eligible_for_aggregated_comments",
+      "beispielWert": true,
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    },
+    {
+      "pfad": "EMBEDDED.initialReduxState.resources.PinResource.[[\"add_fields\",\"pin.gen_ai_topics,pin.is_eligible_for_image_download,pin.is_eligible_for_ai_comparison,pin.is_eligible_for_video_insights,pin.video_insights_preview_keyframes,pin.has_hidden_inner_pin\"],[\"fetch_visual_search_objects\",true],[\"field_set_key\",\"auth_web_main_pin\"],[\"id\",\"6614730696575916\"],[\"noCache\",true]].data.highlighted_aggregated_comments",
+      "key": "highlighted_aggregated_comments",
+      "beispielWert": "[]",
+      "resourceUrl": "embedded-initial-state",
+      "anzahl": 1
+    }
+  ],
+  "teil1Gegenpruefung": [
+    {
+      "pinId": "1100637596404114825",
+      "rohHerzen": null,
+      "aggSaves": null,
+      "echteHerzen": 148557,
+      "stimmtUeberein": null
+    },
+    {
+      "pinId": "15129348738212172",
+      "rohHerzen": null,
+      "aggSaves": null,
+      "echteHerzen": 463,
+      "stimmtUeberein": null
+    },
+    {
+      "pinId": "387098530488589040",
+      "rohHerzen": null,
+      "aggSaves": null,
+      "echteHerzen": 293,
+      "stimmtUeberein": null
+    },
+    {
+      "pinId": "6614730693977250",
+      "rohHerzen": null,
+      "aggSaves": null,
+      "echteHerzen": 527,
+      "stimmtUeberein": null
+    },
+    {
+      "pinId": "925700898409487200",
+      "rohHerzen": null,
+      "aggSaves": null,
+      "echteHerzen": 4695,
+      "stimmtUeberein": null
+    },
+    {
+      "pinId": "654851602086891150",
+      "rohHerzen": null,
+      "aggSaves": null,
+      "echteHerzen": 3994,
+      "stimmtUeberein": null
+    },
+    {
+      "pinId": "966374032562770967",
+      "rohHerzen": null,
+      "aggSaves": null,
+      "echteHerzen": 3,
+      "stimmtUeberein": null
+    },
+    {
+      "pinId": "966374101232792307",
+      "rohHerzen": null,
+      "aggSaves": null,
+      "echteHerzen": null,
+      "stimmtUeberein": null
+    },
+    {
+      "pinId": "345721708911220282",
+      "rohHerzen": null,
+      "aggSaves": 181,
+      "echteHerzen": 42,
+      "stimmtUeberein": null
+    },
+    {
+      "pinId": "965459238865397087",
+      "rohHerzen": null,
+      "aggSaves": 23158,
+      "echteHerzen": 23025,
+      "stimmtUeberein": null
+    }
+  ],
+  "teil2Ergebnisse": [
+    {
+      "nr": 1,
+      "pinId": "1059120037340630711",
+      "startTyp": "suchfund",
+      "variant": "aktuell",
+      "erfolg": true,
+      "dauerMs": 2229,
+      "httpStatus": 200,
+      "elementErschienen": null
+    },
+    {
+      "nr": 2,
+      "pinId": "1015913628470062610",
+      "startTyp": "zugeordnet",
+      "variant": "element",
+      "erfolg": false,
+      "timeout": true,
+      "fehler": "page.goto: Timeout 30000ms exceeded.",
+      "dauerMs": 35784
+    },
+    {
+      "nr": 3,
+      "pinId": "22166223164535061",
+      "startTyp": "suchfund",
+      "variant": "medienBlockiert",
+      "erfolg": true,
+      "dauerMs": 2352,
+      "httpStatus": 200,
+      "elementErschienen": null
+    },
+    {
+      "nr": 4,
+      "pinId": "1097119159265264551",
+      "startTyp": "zugeordnet",
+      "variant": "aktuell",
+      "erfolg": true,
+      "dauerMs": 8262,
+      "httpStatus": 200,
+      "elementErschienen": null
+    },
+    {
+      "nr": 5,
+      "pinId": "5207355815170172",
+      "startTyp": "zugeordnet",
+      "variant": "element",
+      "erfolg": true,
+      "dauerMs": 7807,
+      "httpStatus": 200,
+      "elementErschienen": true
+    },
+    {
+      "nr": 6,
+      "pinId": "957226095772825650",
+      "startTyp": "zugeordnet",
+      "variant": "medienBlockiert",
+      "erfolg": true,
+      "dauerMs": 7761,
+      "httpStatus": 200,
+      "elementErschienen": null
+    },
+    {
+      "nr": 7,
+      "pinId": "734720126722874936",
+      "startTyp": "zugeordnet",
+      "variant": "aktuell",
+      "erfolg": false,
+      "timeout": true,
+      "fehler": "page.goto: Timeout 30000ms exceeded.",
+      "dauerMs": 35675
+    },
+    {
+      "nr": 8,
+      "pinId": "932948879081955922",
+      "startTyp": "zugeordnet",
+      "variant": "element",
+      "erfolg": false,
+      "fehler": "PinterestGesperrtError",
+      "dauerMs": 2431
+    }
+  ],
+  "teil2ServerLast": [
+    {
+      "zeit": "2026-11-13T19:13:13.316Z",
+      "loadavg": [
+        0.9,
+        0.66,
+        0.33
+      ],
+      "freiMb": 1705,
+      "gesamtMb": 3809,
+      "prozesse": "root     3860168  2.5  3.8 55047384 148564 ?     S<sl 19:10   0:03 /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,BlockOriginHeaderModificationOnRedirect,Translate,AutoDeElevate,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --disable-infobars --disable-search-engine-choice-screen --disable-sync --enable-unsafe-swiftshader --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/tmp/playwright_chromiumdev_profile-v5fxzk --remote-debugging-pipe --no-startup-window\nroot     3860171  0.0  1.0 55025072 40756 ?      S    19:10   0:00 /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell --type=zygote --no-zygote-sandbox --no-sandbox --headless\nroot     3860172  0.0  1.0 55025068 41292 ?      S    19:10   0:00 /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell --type=zygote --no-sandbox --headless\nroot     3860189  4.6  3.7 55296604 144828 ?     S<l  19:10   0:06 /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell --type=gpu-process --no-sandbox --disable-dev-shm-usage --disable-breakpad --headless --ozone-platform=headless --use-angle=swiftshader-webgl --enable-unsafe-swiftshader --gpu-preferences=YAAAAAAAAAAgAAAEAAAAAAAAAAAAAGAASAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAMAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAMAAAAAQAAAAAAAAAAAAAACAAAAAAAAAAIAAAAAAAAAA== --shared-files --field-trial-handle=3,i,5326923707895647555,10529719961167308001,262144 --enable-features=CDPScreenshotNewSurface --disable-features=AutoDeElevate,AvoidUnnecessaryBeforeUnloadCheckSync,BlockOriginHeaderModificationOnRedirect,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,OptimizationHints,PaintHolding,ThirdPartyStoragePartitioning,Translate,msEdgeUpdateLaunchServicesPreferredVersion,msForceBrowserSignIn --variations-seed-version --pseudonymization-salt-handle=7,i,12492663181801852560,16312167371212687953,4 --trace-process-track-uuid=3190708988185955192\nroot     3860191  2.9  3.1 54820880 122328 ?     Sl   19:10   0:04 /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell --type=utility --utility-sub-type=network.mojom.NetworkService --lang=en-US --service-sandbox-type=none --no-sandbox --disable-dev-shm-usage --use-angle=swiftshader-webgl --use-gl=angle --mute-audio --headless=old --shared-files=v8_context_snapshot_data:100 --field-trial-handle=3,i,5326923707895647555,10529719961167308001,262144 --enable-features=CDPScreenshotNewSurface --disable-features=AutoDeElevate,AvoidUnnecessaryBeforeUnloadCheckSync,BlockOriginHeaderModificationOnRedirect,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,OptimizationHints,PaintHolding,ThirdPartyStoragePartitioning,Translate,msEdgeUpdateLaunchServicesPreferredVersion,msForceBrowserSignIn --variations-seed-version --pseudonymization-salt-handle=7,i,12492663181801852560,16312167371212687953,4 --trace-process-track-uuid=3190708989122997041\nroot     3860207 64.6 14.5 1522525900 567108 ?   Sl   19:10   1:36 /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell --type=renderer --headless=old --no-sandbox --disable-dev-shm-usage --disable-back-forward-cache --disable-background-timer-throttling --disable-breakpad --force-color-profile=srgb --remote-debugging-pipe --allow-pre-commit-input --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --ozone-platform=headless --disable-gpu-compositing --lang=en-US --num-raster-threads=1 --renderer-client-id=4 --launch-time-ticks=11830428260088 --shared-files=v8_context_snapshot_data:100 --field-trial-handle=3,i,5326923707895647555,10529719961167308001,262144 --enable-features=CDPScreenshotNewSurface --disable-features=AutoDeElevate,AvoidUnnecessaryBeforeUnloadCheckSync,BlockOriginHeaderModificationOnRedirect,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,OptimizationHints,PaintHolding,ThirdPartyStoragePartitioning,Translate,msEdgeUpdateLaunchServicesPreferredVersion,msForceBrowserSignIn --variations-seed-version --pseudonymization-salt-handle=7,i,12492663181801852560,16312167371212687953,4 --trace-process-track-uuid=3190708990060038890\nroot     3860390  0.0  1.4 54813036 57384 ?      Sl   19:12   0:00 /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell --type=utility --utility-sub-type=audio.mojom.AudioService --lang=en-US --service-sandbox-type=none --no-sandbox --disable-dev-shm-usage --use-angle=swiftshader-webgl --use-gl=angle --mute-audio --headless=old --shared-files=v8_context_snapshot_data:100 --field-trial-handle=3,i,5326923707895647555,10529719961167308001,262144 --enable-features=CDPScreenshotNewSurface --disable-features=AutoDeElevate,AvoidUnnecessaryBeforeUnloadCheckSync,BlockOriginHeaderModificationOnRedirect,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,OptimizationHints,PaintHolding,ThirdPartyStoragePartitioning,Translate,msEdgeUpdateLaunchServicesPreferredVersion,msForceBrowserSignIn --variations-seed-version --pseudonymization-salt-handle=7,i,12492663181801852560,16312167371212687953,4 --trace-process-track-uuid=3190708990997080739"
+    },
+    {
+      "zeit": "2026-11-13T19:14:55.815Z",
+      "loadavg": [
+        0.79,
+        0.74,
+        0.4
+      ],
+      "freiMb": 1683,
+      "gesamtMb": 3809,
+      "prozesse": "root     3860168  2.7  3.8 54981944 150724 ?     S<sl 19:10   0:06 /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,BlockOriginHeaderModificationOnRedirect,Translate,AutoDeElevate,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --disable-infobars --disable-search-engine-choice-screen --disable-sync --enable-unsafe-swiftshader --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/tmp/playwright_chromiumdev_profile-v5fxzk --remote-debugging-pipe --no-startup-window\nroot     3860171  0.0  1.0 55025072 40756 ?      S    19:10   0:00 /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell --type=zygote --no-zygote-sandbox --no-sandbox --headless\nroot     3860172  0.0  1.0 55025068 41292 ?      S    19:10   0:00 /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell --type=zygote --no-sandbox --headless\nroot     3860189  4.1  3.0 55271664 117464 ?     S<l  19:10   0:10 /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell --type=gpu-process --no-sandbox --disable-dev-shm-usage --disable-breakpad --headless --ozone-platform=headless --use-angle=swiftshader-webgl --enable-unsafe-swiftshader --gpu-preferences=YAAAAAAAAAAgAAAEAAAAAAAAAAAAAGAASAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAMAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAMAAAAAQAAAAAAAAAAAAAACAAAAAAAAAAIAAAAAAAAAA== --shared-files --field-trial-handle=3,i,5326923707895647555,10529719961167308001,262144 --enable-features=CDPScreenshotNewSurface --disable-features=AutoDeElevate,AvoidUnnecessaryBeforeUnloadCheckSync,BlockOriginHeaderModificationOnRedirect,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,OptimizationHints,PaintHolding,ThirdPartyStoragePartitioning,Translate,msEdgeUpdateLaunchServicesPreferredVersion,msForceBrowserSignIn --variations-seed-version --pseudonymization-salt-handle=7,i,12492663181801852560,16312167371212687953,4 --trace-process-track-uuid=3190708988185955192\nroot     3860191  2.7  3.3 54820872 129412 ?     Sl   19:10   0:06 /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell --type=utility --utility-sub-type=network.mojom.NetworkService --lang=en-US --service-sandbox-type=none --no-sandbox --disable-dev-shm-usage --use-angle=swiftshader-webgl --use-gl=angle --mute-audio --headless=old --shared-files=v8_context_snapshot_data:100 --field-trial-handle=3,i,5326923707895647555,10529719961167308001,262144 --enable-features=CDPScreenshotNewSurface --disable-features=AutoDeElevate,AvoidUnnecessaryBeforeUnloadCheckSync,BlockOriginHeaderModificationOnRedirect,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,OptimizationHints,PaintHolding,ThirdPartyStoragePartitioning,Translate,msEdgeUpdateLaunchServicesPreferredVersion,msForceBrowserSignIn --variations-seed-version --pseudonymization-salt-handle=7,i,12492663181801852560,16312167371212687953,4 --trace-process-track-uuid=3190708989122997041\nroot     3860207 52.1 14.8 1520463672 578704 ?   Sl   19:10   2:11 /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell --type=renderer --headless=old --no-sandbox --disable-dev-shm-usage --disable-back-forward-cache --disable-background-timer-throttling --disable-breakpad --force-color-profile=srgb --remote-debugging-pipe --allow-pre-commit-input --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --ozone-platform=headless --disable-gpu-compositing --lang=en-US --num-raster-threads=1 --renderer-client-id=4 --launch-time-ticks=11830428260088 --shared-files=v8_context_snapshot_data:100 --field-trial-handle=3,i,5326923707895647555,10529719961167308001,262144 --enable-features=CDPScreenshotNewSurface --disable-features=AutoDeElevate,AvoidUnnecessaryBeforeUnloadCheckSync,BlockOriginHeaderModificationOnRedirect,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,OptimizationHints,PaintHolding,ThirdPartyStoragePartitioning,Translate,msEdgeUpdateLaunchServicesPreferredVersion,msForceBrowserSignIn --variations-seed-version --pseudonymization-salt-handle=7,i,12492663181801852560,16312167371212687953,4 --trace-process-track-uuid=3190708990060038890\nroot     3860390  0.0  1.4 54813036 57668 ?      Sl   19:12   0:00 /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell --type=utility --utility-sub-type=audio.mojom.AudioService --lang=en-US --service-sandbox-type=none --no-sandbox --disable-dev-shm-usage --use-angle=swiftshader-webgl --use-gl=angle --mute-audio --headless=old --shared-files=v8_context_snapshot_data:100 --field-trial-handle=3,i,5326923707895647555,10529719961167308001,262144 --enable-features=CDPScreenshotNewSurface --disable-features=AutoDeElevate,AvoidUnnecessaryBeforeUnloadCheckSync,BlockOriginHeaderModificationOnRedirect,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,OptimizationHints,PaintHolding,ThirdPartyStoragePartitioning,Translate,msEdgeUpdateLaunchServicesPreferredVersion,msForceBrowserSignIn --variations-seed-version --pseudonymization-salt-handle=7,i,12492663181801852560,16312167371212687953,4 --trace-process-track-uuid=3190708990997080739"
+    }
+  ]
+}

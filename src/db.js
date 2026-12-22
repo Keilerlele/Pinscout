@@ -241,6 +241,15 @@ function migrationenAnwenden(db) {
   if (!vorhandeneSteuerungSpalten.includes('letzter_grosser_lauf_tag')) {
     db.exec(`ALTER TABLE laufsteuerung ADD COLUMN letzter_grosser_lauf_tag TEXT`);
   }
+  // Board-Import (Auftrag 2026-12-15): eigener, unabhaengiger Hintergrund-
+  // Job (siehe index.js: boardImportSchleife) - merkt sich hier, wann er
+  // zuletzt gelaufen ist, um sein eigenes ~30-Minuten-Intervall einzuhalten
+  // (gleiches Prinzip wie letzter_grosser_lauf_tag oben, nur mit echtem
+  // Zeitstempel statt nur Kalendertag, da das Intervall unterhalb eines
+  // Tages liegt).
+  if (!vorhandeneSteuerungSpalten.includes('letzter_board_import_am')) {
+    db.exec(`ALTER TABLE laufsteuerung ADD COLUMN letzter_board_import_am TEXT`);
+  }
   // Punkt 5 (2026-10-13, Nutzer-Vorgabe nach dem DRITTEN unkontrollierten
   // Loop-Vorfall): allgemeine Waechter, UNABHAENGIG von der jeweiligen
   // Ursache - siehe waechter.js. Feste Stunden-/Minuten-Eimer (wie
@@ -623,6 +632,26 @@ function pinterestSperren(db, minuten, grund) {
 
 function pinterestEntsperren(db) {
   db.prepare(`UPDATE laufsteuerung SET gesperrt_bis = NULL, sperr_grund = NULL WHERE id = 1`).run();
+}
+
+// Board-Import (2026-12-15): letzter Zeitpunkt, zu dem der Hintergrund-Job
+// (index.js: boardImportSchleife) das eigene Board geprueft hat - wird auch
+// bei einem Fehlschlag gesetzt (siehe dort), damit ein dauerhaft
+// nicht erreichbares Board nicht im Minutentakt erneut versucht wird.
+function letzterBoardImportAm(db) {
+  return db.prepare(`SELECT letzter_board_import_am FROM laufsteuerung WHERE id = 1`).get()?.letzter_board_import_am ?? null;
+}
+
+function boardImportZeitpunktSetzen(db) {
+  db.prepare(`UPDATE laufsteuerung SET letzter_board_import_am = ? WHERE id = 1`).run(new Date().toISOString());
+}
+
+// Board-Import (2026-12-15): billige Existenzpruefung VOR einem anonymen
+// Pin-Detailseiten-Aufruf (RSS-Feed-Pins, die wir - egal aus welcher
+// Quelle - schon kennen, sollen keinen zusaetzlichen Seitenaufruf
+// verbrauchen).
+function pinExistiert(db, pinId) {
+  return !!db.prepare(`SELECT 1 FROM pins WHERE pin_id = ?`).get(pinId);
 }
 
 function pinterestSperrStatus(db) {
@@ -1141,6 +1170,18 @@ function aktuellerLauf(db) {
   return { quelle, suchbegriff: suchbegriff === 'na' ? null : suchbegriff };
 }
 
+// "📌 Von dir"-Eintrag im Themen-Dropdown (Auftrag 2026-12-16): Anzahl noch
+// offener eigener Board-Pins, gepollt ueber /api/kopf (gleicher Rhythmus wie
+// themenZaehler oben) - dieselben Bedingungen wie der feste "nurUnbenutzt"-
+// Normalfall in memesBedingungenBauen, nur zusaetzlich auf quelle='board'
+// eingeschraenkt statt auf ein echtes Thema.
+function vonDirOffenAnzahl(db) {
+  return db.prepare(`
+    SELECT COUNT(*) as n FROM pins
+    WHERE status = 'angenommen' AND aussortiert = 0 AND verwendet = 0 AND schon_verwendet = 0 AND quelle = 'board'
+  `).get().n;
+}
+
 // Distinkte Werte fuer die Filter-Dropdowns, ueber den kompletten
 // angenommenen (nicht aussortierten) Bestand - unabhaengig von den anderen
 // gerade aktiven Filtern (bewusst keine facettierte Zwischenfilterung, das
@@ -1206,12 +1247,25 @@ function memesNachGelerntSortieren(db, bedingungen, params, limit, offset) {
   `).all();
   const modell = lernen.trainiere(entscheidungen);
   const bewertet = kandidaten.map((pin) => ({ pin, score: lernen.bewerte(pin, modell) }));
-  bewertet.sort((a, b) => b.score - a.score);
+  // Board-Import (2026-12-15): auch bei "gelernt" sollen eigene Board-Pins
+  // ganz oben bleiben (siehe memesAbfragen unten) - erst nach Board-
+  // Zugehoerigkeit, dann nach Score sortieren.
+  bewertet.sort((a, b) => {
+    const boardUnterschied = (b.pin.quelle === 'board' ? 1 : 0) - (a.pin.quelle === 'board' ? 1 : 0);
+    if (boardUnterschied !== 0) return boardUnterschied;
+    return b.score - a.score;
+  });
   return bewertet.slice(offset, offset + limit).map((x) => x.pin);
 }
 
 // Das Raster: angenommene, nicht aussortierte Memes, gefiltert+sortiert+
 // paginiert. filter-Felder sind alle optional (undefined/'' = kein Filter).
+//
+// Board-Import (Auftrag 2026-12-15, Punkt 4): Pins vom eigenen Board
+// (quelle='board') sollen IMMER ganz oben in der Durchsicht erscheinen,
+// unabhaengig von der gewaehlten Sortierung - "(quelle = 'board') DESC" vor
+// der eigentlichen Sortierung reicht dafuer (SQLite wertet den Vergleich als
+// 0/1 aus), ohne memesBedingungenBauen/den Filter selbst anzufassen.
 function memesAbfragen(db, { sort, filter = {}, limit, offset, grenzen }) {
   const { bedingungen, params } = memesBedingungenBauen(filter, grenzen);
   if (sort === 'gelernt') return memesNachGelerntSortieren(db, bedingungen, params, limit, offset);
@@ -1219,7 +1273,7 @@ function memesAbfragen(db, { sort, filter = {}, limit, offset, grenzen }) {
   const sql = `
     SELECT * FROM pins
     WHERE ${bedingungen.join(' AND ')}
-    ORDER BY ${orderBy}
+    ORDER BY (quelle = 'board') DESC, ${orderBy}
     LIMIT ? OFFSET ?
   `;
   return db.prepare(sql).all(...params, limit, offset);
@@ -1310,6 +1364,7 @@ module.exports = {
   kopfstatistiken,
   heuteStatistiken,
   themenZaehler,
+  vonDirOffenAnzahl,
   aktuellerLauf,
   filterOptionen,
   memesAbfragen,
@@ -1327,6 +1382,9 @@ module.exports = {
   pinterestSperren,
   pinterestEntsperren,
   pinterestSperrStatus,
+  letzterBoardImportAm,
+  boardImportZeitpunktSetzen,
+  pinExistiert,
   seitenaufrufZaehlen,
   seitenaufrufeHeute,
   browserStartsZaehlen,

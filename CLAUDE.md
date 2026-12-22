@@ -20,6 +20,10 @@ werden (seit dem Umbau, siehe unten) direkt in den Memecutter
   NIE angefragt** (Nutzer-Entscheidung nach dem 429-Ursachen-Test vom
   2026-10-13, siehe "Feste Regeln" #9/"Offene Punkte") - der komplette
   Suchbegriff-Zufluss laeuft ueber Warteschlange + Suchbegriff-Liste.
+  Im SELBEN Prozess laeuft zusaetzlich `boardImportSchleife()` - ein von
+  der Suche unabhaengiger Hintergrund-Job, der alle ~30 Minuten Pins vom
+  eigenen, oeffentlichen Pinterest-Board des Nutzers uebernimmt, KOMPLETT
+  OHNE Login (RSS-Feed + Bild-CDN, kein Browser), siehe "Feste Regeln" #24.
 - **`pinscout-vision`** (`vision.js`) - eigener, unabhaengiger Prozess, kein
   Browser. Bilderkennung ueber Claude Haiku Vision (`src/klassifizierung.js`,
   liefert u.a. `original_text` = woertlicher Bildtext) + Endbewertung/Ranking
@@ -674,6 +678,297 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     nachher sichtbar, Summe 482+333=815 passt exakt), `herzenUnbekannt`
     live ueber `/api/kopf` bestaetigt (333). `pm2 restart pinscout
     pinscout-web` (kein Lauf aktiv) fehlerfrei.
+24. **Board-Import (Auftrag 2026-12-15): vierte Fundquelle, eigener
+    Hintergrund-Job (`index.js: boardImportSchleife`, laeuft im SELBEN
+    `pinscout`-Prozess, kein eigener pm2-Prozess) - uebernimmt automatisch
+    Pins vom eigenen, OEFFENTLICHEN Pinterest-Board des Nutzers
+    (`config/einstellungen.json: boardUrl`), KOMPLETT OHNE Login
+    (Nutzer-Vorgabe: Konto-Risiko vermeiden). Prueft alle
+    `boardImportIntervallMinuten` (Standard 30, DB-gestuetzter Zeitstempel
+    `laufsteuerung.letzter_board_import_am`, ueberlebt pm2-Neustart) -
+    `boardImportAktiv` wirkt wie `automatikBetrieb` sofort ohne Neustart.
+    **Zwei echte Fehlschlaege vor der funktionierenden Loesung (wichtig fuer
+    kuenftige Aenderungen an diesem Code):**
+    1. Die Board-SEITE selbst zeigt einem anonymen Besucher KEINE Pins, nur
+       einen Login-Wall ("You are signed out") - obwohl das Board oeffentlich
+       ist (Titel/Pin-Anzahl erscheinen korrekt im Seitentext). Normales
+       Scrollen+Mitschneiden wie bei der Suche liefert deshalb IMMER 0 Pins.
+    2. Der oeffentliche RSS-Feed des Boards (`https://www.pinterest.com/
+       <nutzer>/<board>.rss` - NUR unter `www.`, nicht `de.`) ist zwar ohne
+       Login erreichbar, liefert aber nur eine Pinterest-interne
+       "e1_..."-Kurz-ID pro Pin. Ein anonymer Besuch von
+       `de.pinterest.com/pin/<diese ID>/` kann sie NICHT aufloesen und
+       landet (ohne erkennbaren Fehler/Redirect auf die Login-Seite, also
+       von der bestehenden Notbremse `pruefeAngemeldet()` unbemerkt) auf der
+       generischen `/ideas/`-Explore-Seite mit voellig unrelated Pins.
+    **Tatsaechliche Loesung, KOMPLETT OHNE Playwright/Browser:**
+    `index.js: boardRssLaden()` liest den RSS-Feed per `fetch()` (reiner
+    HTTP-GET); jedes `<item>` enthaelt in der `<description>` bereits eine
+    Bild-URL auf Pinterests oeffentlichem Bild-CDN (`i.pinimg.com` -
+    demselben CDN, von dem `src/bild.js` ohnehin JEDES Bild im ganzen
+    Projekt herunterlaedt, hier also kein neues Risiko), allerdings nur in
+    niedriger `236x`-Aufloesung. `boardBildUrlAufloesen()` probiert per
+    HEAD-Anfrage eine Prioritaetsliste groesserer Groessen-Segmente
+    (`originals`/`736x`/`564x`/`474x` - nicht jede Groesse existiert fuer
+    jedes Bild, echt getestet) und faellt sonst auf die kleine
+    RSS-Vorschau zurueck. **Der RSS-Feed selbst ist gelegentlich
+    kurzzeitig nicht erreichbar** (echt beobachtet: HTTP 404 "Board not
+    found", direkt danach lief eine exakt identische Anfrage problemlos -
+    dieselbe Art Pinterest-Flakiness wie beim `page.goto` in Feste Regel
+    16, kein echter Block) - EIN Wiederholungsversuch nach 10s
+    (`boardRssEinmalLaden`).
+    - Der RSS-Feed listet nur die ~26 zuletzt gepinnten Pins, NICHT den
+      gesamten Board-Bestand - fuer laufend neue Pins reicht das,
+      bewusst in Kauf genommen (Nutzer-Entscheidung per Rueckfrage).
+      Liefert auch KEINE Herzzahl und unterscheidet Bild-/Video-Pins nicht
+      (ein Video-Pin bekaeme nur sein Vorschaubild als "Bild").
+    - Jeder RSS-Pin bekommt `herzen:null` -> faellt automatisch auf
+      "keine Herzen" (Feste Regel 18) - fuer quelle='board' ohnehin
+      irrelevant (naechster Punkt).
+    - **KEIN Herz-Filter, KEIN Text-Filter, KEIN Sprachfilter fuer
+      `quelle='board'`** (Nutzer-Vorgabe: "die habe ich ja selbst
+      ausgesucht, da soll nichts rausfliegen") - umgesetzt an GENAU vier
+      Stellen, jeweils ein zusaetzlicher `quelle==='board'`-Zweig additiv
+      zur bestehenden Logik: `pipeline.js: vorfilterAnwenden()` (Pins
+      werden VOR jeder Herzen-Rangfolge/-Untergrenze herausgenommen, immer
+      `wird_geladen`), `endbewertung.js: endbewertungDurchfuehren()`
+      (ueberspringt `mindestHerzenFuerSprache()`), `vision.js:
+      einBildVerarbeiten()` (ueberspringt `hatGenugText()` UND - seit
+      2026-12-15, Nutzer-Nachfrage am selben Tag - `spracheAkzeptiert()`).
+      NUR der kein_meme/NSFW-Grundfilter bleibt UNVERAENDERT aktiv.
+      `stufeFuerHerzen()` berechnet die Stufe trotzdem ganz normal (faellt
+      bei `herzen=null` auf Stufe 1 zurueck, wie jeder andere
+      `keine_herzen`-Pin) - `sprache_im_bild` wird dafuer weiterhin ganz
+      normal deterministisch bestimmt (siehe Feste Regel 6), nur die
+      AUSSCHLUSS-Entscheidung danach entfaellt fuer `quelle='board'`.
+      3 Board-Pins, die VOR dieser Erweiterung bereits als
+      `falsche_sprache` (`sprache_im_bild='andere'`) aussortiert worden
+      waren, wurden einmalig per Hand auf `status='vorgemerkt'`
+      zurueckgesetzt (tags_json/punkte_vorlaeufig waren schon gesetzt,
+      keine erneute Bilderkennung/API-Kosten noetig) - liefen danach ganz
+      normal durch `endbewertungDurchfuehren()`/`ablageDurchfuehren()` bis
+      `status='angenommen'`.
+    - `pipeline.js: herzenSicherstellen()` ueberspringt fuer
+      `quelle==='board'` zusaetzlich die gedrosselte Herzen-Einzelabfrage
+      komplett (braucht zwingend eine offene, eingeloggte Pinterest-Seite -
+      gibt es bei diesem Pfad gar nicht, `page` ist fuer board-Pins bewusst
+      `null`, siehe `boardImportDurchfuehren()`).
+    - **Durchsicht:** `db.js: memesAbfragen()`/`memesNachGelerntSortieren()`
+      sortieren `quelle='board'`-Pins IMMER ganz oben, unabhaengig von der
+      gewaehlten Sortierung (`ORDER BY (quelle = 'board') DESC, ...`).
+      `web.js: memeFuersFrontendFormen()` liefert zusaetzlich `vonDir`
+      (= `quelle==='board'`), `public/index.html` zeigt dafuer ein
+      "📌 von dir"-Badge (Raster-Kachel, Durchgeh-Modus-Statuszeile,
+      Lightbox-Detailansicht, "Abgeschlossene Laeufe"-Liste).
+    - **Filter "📌 Von dir" (Auftrag 2026-12-16):** eigener Eintrag im
+      Themen-Dropdown (`public/index.html: #f_thema_vondir`, direkt unter
+      "Alle Themen", Wert `__vondir__`) statt im separaten Quelle-Filter
+      unter "Mehr Filter" - zeigt NUR noch offene `quelle='board'`-Pins.
+      `web.js: filterAusQuery()` uebersetzt `thema=__vondir__` additiv auf
+      `quelle='board'` (ueberschreibt dabei bewusst einen zusaetzlich ueber
+      "Mehr Filter" gewaehlten Quelle-Wert) - nutzt den schon bestehenden
+      `quelle`-Zweig in `memesBedingungenBauen()`, keine neue SQL-Bedingung
+      noetig. Zaehler `(N)` im Options-Text kommt wie `themenZaehler` ueber
+      `/api/kopf` (`db.js: vonDirOffenAnzahl()`, alle 15s gepollt, nicht nur
+      beim Laden wie die uebrigen Dropdown-Optionen aus
+      `/api/filter-optionen`) - `fuellen()` behaelt beim Neuaufbau von
+      `f_thema` deshalb jetzt die ERSTEN ZWEI statischen Optionen (Parameter
+      `fest`, Standard weiterhin 1 fuer alle anderen Dropdowns), nicht nur
+      die erste. Filter-Persistenz in der URL, Kombinierbarkeit mit jeder
+      Sortierung, und Tastatur-/Durchgeh-Modus-Navigation (V/A/B springt zur
+      naechsten Kachel) brauchten KEINEN Zusatzcode - alle drei laufen
+      bereits ueber den generischen `thema`-Filterwert
+      (`aktuelleFilter()`/`filterAlsParams()`/`ST.memes`), der
+      `__vondir__` wie jeden anderen Themenwert transparent durchreicht.
+      Live getestet (Playwright, echte Daten, OHNE echte Zuordnung/
+      Ablehnung): Options-Text "📌 Von dir (13)", Filter zeigt exakt 13
+      Kacheln (alle mit "von dir"-Badge), URL `?thema=__vondir__`, mit
+      Sortierung "Herzen" kombiniert (`?sort=herzen&thema=__vondir__`),
+      bleibt nach Reload erhalten, Durchgeh-Modus-Status zeigt
+      "📌 von dir · 13 offen · 0 entschieden", "Alle Themen" setzt den
+      Filter sauber zurueck. `pm2 restart pinscout-web` fehlerfrei.
+    - Duplikat-Schutz braucht KEINEN Sonderfall: `pin_id` ist bereits
+      PRIMARY KEY (`db.js: pinEinfuegenFallsNeu`) - ein Pin, der schon
+      ueber Suche/Kette bekannt ist, wird beim Board-Import einfach
+      uebersprungen (`status='doppelt'` nur bei echtem Bild-Duplikat via
+      phash, ein bereits bekannter `pin_id` zaehlt separat als
+      `doppelt_gesehen`-Erhoehung, kein neuer Eintrag).
+    - `dbMod.pinExistiert()` (billiger Lesezugriff) verhindert, dass ein
+      im RSS-Feed bereits bekannter Pin ueberhaupt erst angefasst wird.
+    Live getestet (echtes Board, kein Mock): 1. Durchlauf wegen des
+    Login-Wall-Problems 0 Pins (siehe oben), 2. Durchlauf (RSS+Pin-Detail-
+    Versuch) ebenfalls 0 (e1_-ID-Problem, siehe oben), 3. Durchlauf (RSS+CDN,
+    EIN RSS-Wiederholungsversuch noetig) **25 von 26 gelisteten Pins
+    erfolgreich verarbeitet** (1 Eintrag ohne passendes `<description>`-
+    Bild-Tag uebersprungen): 12 Duplikate (schon ueber Suche/Kette bekannt),
+    13 `angenommen` (Stufe 1, `keine_herzen=1`, davon 3 mit
+    `sprache_im_bild='andere'` - vor der Sprachfilter-Erweiterung
+    desselben Tages zunaechst als `falsche_sprache` aussortiert, danach
+    nachtraeglich zurueckgeholt, siehe oben) - alle 13 ueber die normale
+    Vision-/Endbewertungs-Pipeline bis zur Durchsicht durchgelaufen,
+    erscheinen dort nachweislich ganz oben mit `vonDir:true`.
+    `pm2 restart pinscout pinscout-web pinscout-vision` fehlerfrei.
+25. **Vorab-Automatik im Zuordnen-Dialog (Auftrag 2026-12-16): Layout/Bild
+    schon beim Zuordnen festlegen, damit Analyse/Bild/Voiceover im
+    Memecutter-Hintergrund laufen, ohne dass memecutter_40.html dafuer
+    offen sein muss** - nutzt memetools bereits lebende API (memetool
+    CLAUDE.md Feste Regel #60: `POST /api/mc/import-meme` mit optionalem
+    `vorab:{layout,bild,bildOhneText,analyse,text}`), rein additiv zum
+    bisherigen Dialog-Ablauf (ohne jede neue Auswahl laeuft alles exakt wie
+    vorher).
+    - **Schritt 1 (`zdOeffnen()` -> `zdAnalyseStarten()`):** sofort beim
+      Oeffnen `POST /api/meme/:id/analyze-vorschau` (neuer Endpunkt,
+      `web.js`) - liest das Pin-Bild wie beim bestehenden Import ein
+      (`pinBildAlsDataUrl()`, aus dem Zuordnen-Handler herausgezogen, EINE
+      gemeinsame Stelle fuer beide Routen) und reicht es als
+      Server-zu-Server-Aufruf an memetools `/api/mc/analyze-vorschau`
+      durch - der Browser sieht die Memecutter-Zugangsdaten dabei nie
+      (gleicher Mittelsmann-Weg wie `/api/memecutter/slots`). Waehrend der
+      Antwort laeuft parallel (nicht blockierend) das gewohnte Slot-Laden.
+      Spinner (`#zd_analyse_spinner`) verschwindet, sobald die Antwort da
+      ist; der erkannte Text (`germanText`) erscheint editierbar in
+      `#zd_text` (neues `<textarea>`), das komplette `analyse`-Objekt wird
+      in `ZD.analyse` gemerkt. `ZD.meme !== meme`-Vergleich in der
+      Antwort/Fehler-Behandlung schuetzt gegen eine spaet eintreffende
+      Antwort, falls der Dialog inzwischen fuer ein ANDERES Meme erneut
+      geoeffnet wurde.
+    - **Schritt 3+4 (Layout/Bild):** `ZD.layout`
+      (`null|'textOben'|'textDrauf'|'standard'`) und `ZD.bildModus`
+      (`null|'generieren'|'ausschneiden'|'eigenes'|'keins'`), gesetzt ueber
+      `zdLayoutSetzen()`/`zdBildModusSetzen()` - per Tastenkuerzel
+      (T/D/S bzw. G/A/E/K, siehe Tastatur-Abschnitt unten) ODER per Klick
+      auf die neuen Knopfreihen im Dialog (`[data-layout]`/`[data-bild]`,
+      aktiver Zustand per `.aktiv`-Klasse). `zdLayoutSetzen()` setzt
+      `bildModus` automatisch auf `'generieren'`, falls noch keiner gewaehlt
+      war (Punkt 4 im Auftrag: "G ist Standard, sobald ein Layout gewaehlt
+      ist") - ueberschreibt dabei NIE einen bereits getroffenen expliziten
+      Bild-Entschluss.
+    - **Ausschneiden (`ZD.crop={x,y,w,h}` in Prozent der angezeigten
+      Bildflaeche):** `zdCropSicherstellen()` zentriert ein Standard-
+      Rechteck (`zdCropStandardRechteck()`) fuer das aktuelle Verhaeltnis
+      (`zdAktuellesVerhaeltnis()`: 1:1 bei "Text oben", sonst 3:4 - EXAKT
+      dieselben Werte wie memetools eigene Gemini-Generierung, siehe
+      memetool CLAUDE.md Feste Regel #35/#60) - NUR wenn noch kein Rahmen
+      existiert ODER sich (ohne "freies Format") das Verhaeltnis seit der
+      letzten Berechnung geaendert hat (`ZD.cropRatioFuer`); ein bereits von
+      Hand verschobener/skalierter Rahmen bleibt beim blossen Anzeigen des
+      Panels erhalten. Verschieben/Groesse-Aendern laeuft rein ueber Maus-
+      Events (`mousedown` auf `#zd_crop_rahmen` bzw. den Eck-Griff
+      `#zd_crop_griff`, `mousemove`/`mouseup` global) - EIN gemeinsamer
+      Drag-Zustand (`ZD_CROP_DRAG`) fuer beide Modi, Prozent-Umrechnung
+      ueber `getBoundingClientRect()` der Box zu Drag-Beginn. Ohne "freies
+      Format" wird beim Skalieren das Verhaeltnis erzwungen (Breite zuerst,
+      Hoehe daraus abgeleitet, bei Rand-Kollision umgekehrt). Zugeschnitten
+      wird das Original-Pinbild DIREKT aus `#zd_crop_img`
+      (`src="/bild/:id"`, selber Ursprung wie die Seite selbst - Canvas
+      bleibt dadurch "unbefleckt", `toDataURL()` funktioniert) per
+      `zdCropDatenUrlErzeugen()`, NUR beim tatsaechlichen Speichern
+      aufgerufen (nicht waehrend des Ziehens) - wirft einen Fehler, wenn das
+      Bild noch nicht geladen ist, `zdBestaetigen()` bricht dann VOR dem
+      Import ab statt kaputte Daten zu schicken.
+      **Testumgebungs-Hinweis:** die Bildflaeche (`.zd-crop-box`) MUSS sich
+      exakt auf die Groesse des angezeigten Bildes beschraenken
+      (`display:inline-block` + `img{max-width:100%;max-height:55vh;
+      width/height:auto}`) - mit der frueheren Version
+      (`img{width:100%;height:auto}`, keine Hoehenbegrenzung) ragte der
+      Rahmen bei hohen/schmalen Pins (z.B. 700×2035px) weit ueber den
+      sichtbaren, scrollbaren Dialogbereich hinaus; ein Mausklick auf die
+      (nicht gescrollte) Rahmen-Position traf dann tatsaechlich den
+      Dialog-HINTERGRUND dahinter und schloss den Dialog mitten im
+      Playwright-Test - live reproduziert (`elementFromPoint()` lieferte an
+      der berechneten Klick-Position `zuordnendlg` statt des Rahmens), vor
+      dem CSS-Fix behoben durch Vergleich der `boundingBox()`-Werte mit dem
+      sichtbaren Dialogbereich. Echte Nutzer waeren vom selben Problem
+      betroffen gewesen (nicht nur ein Testartefakt) - der CSS-Fix behebt
+      also ein echtes UX-Problem, nicht nur den Test.
+    - **Eigenes Bild:** `zdEigenesBildAusDatei(datei)` liest ein `File`
+      per `FileReader.readAsDataURL()` in `ZD.eigenesBildDataUrl` und zeigt
+      eine Vorschau (`#zd_eigenes_preview`). Erreichbar per Drag&Drop auf
+      `#zd_eigenes_wrap` ODER per Strg+V - der `paste`-Listener haengt
+      GLOBAL am `document` (kein bestimmtes Element muss fokussiert sein),
+      gated auf `ZD.offen && ZD.bildModus==='eigenes'`.
+    - **`zdVorabBauen()`** baut das `vorab`-Objekt aus dem aktuellen
+      Dialog-Stand: `bild:'ausschneiden'`/`'eigenes'` werden beide zu
+      `vorab.bild='eigenes'` + `bildOhneText` (Ausschneiden: frisch aus dem
+      Canvas; eigenes Bild: die per Strg+V/Drag&Drop gemerkte data:-URL) -
+      memetool unterscheidet server-seitig nicht, WIE das Bild ohne Text
+      entstanden ist. `zdTextWurdeGeaendert()` vergleicht das Textfeld
+      gegen `ZD.germanTextAuto` - nur bei einer echten Aenderung wird
+      `vorab.text` ueberhaupt mitgeschickt (memetool nimmt sonst den Text
+      aus `vorab.analyse`). **Ohne jede Auswahl (kein Layout, kein
+      Bild-Tastendruck) UND ohne fertige Analyse -> `undefined`** (komplett
+      wie vor diesem Auftrag, kein `vorab`-Feld im Request). Ohne jede
+      Auswahl, aber Analyse fertig -> trotzdem
+      `{bild:'keins', analyse, [text]}` (spart memetools eigene zweite
+      Analyse, siehe Auftrag).
+    - **Tastatur (`#zuordnendlg`-Zweig im globalen `keydown`-Handler):**
+      T/D/S/G/A/E/K wirken NUR, wenn `document.activeElement` KEIN
+      `INPUT`/`SELECT`/`TEXTAREA` ist - dieselbe Buchstaben koennen
+      schliesslich jederzeit im Suchfeld (Thema), im Stufe-Feld oder im
+      neuen Textfeld getippt werden. Enter speichert wie bisher ueberall,
+      AUSSER im Textfeld MIT gehaltener Shift-Taste (dort Standard-
+      Browser-Verhalten: Zeilenumbruch). Pfeil hoch/runter navigieren
+      weiterhin die Slot-Kandidaten, AUSSER der Fokus liegt im Textfeld
+      (dort muss der Cursor normal zeilenweise wandern koennen).
+    - **Erfolgs-Toast:** `zdHintergrundHinweis()` haengt einen kurzen
+      Klartext-Hinweis an ("Analyse + Bild + Voiceover werden im
+      Hintergrund erzeugt.") - Voiceover steht darin IMMER (laeuft seit
+      memetool Feste Regel #60 nach JEDER Analyse automatisch, unabhaengig
+      von dieser Auswahl hier), "Bild" nur bei `bild==='generieren'`,
+      "Analyse" nur wenn `vorab.analyse` NICHT mitgeschickt wurde (memetool
+      analysiert dann selbst nach).
+    - Getestet (Playwright, `page.evaluate()`-Aufrufe der Dialog-Funktionen
+      statt echter Tastendruecke - siehe naechster Punkt, wieso): Analyse-
+      Spinner/Text-Uebernahme, Layout/Bild-Knopf-Zustaende, Crop-Verhaeltnis
+      bei Layout-Wechsel (1:1 <-> 3:4, inkl. Maus-Verschieben/Vergroessern
+      per Eck-Griff mit und ohne "freies Format"), eigenes Bild per
+      simuliertem `File`-Objekt, Shift+Enter=Zeilenumbruch vs. Enter=
+      Speichern, Buchstaben im Suchfeld/Textfeld loesen NICHTS aus. EIN
+      echter Import in einen `ZZZTEST`-Slot (Layout "Text oben", Bild
+      "keins" - bewusst ohne `bild:'generieren'`, um keine unnoetigen
+      Gemini-Kosten fuer einen reinen Verkabelungstest auszuloesen):
+      `meme.json` zeigte `layout:"textOben"`, `vorab:{layout:"textOben",
+      bild:"keins",...}`, die volle (wiederverwendete) Analyse OHNE
+      zweiten Claude-Aufruf, korrekt KEIN generiertes Bild, UND die seit
+      Feste Regel #60 automatische Voiceover-Spur (echte ElevenLabs-Kosten,
+      unvermeidbar/unabhaengig von dieser Auswahl) - Slot danach per
+      `POST /api/mc/delete-slot` wieder geloescht, `find ... -iname
+      "*zzztest*"` leer bestaetigt.
+    - **Wichtiger Test-Vorfall (2026-12-17), fuer kuenftige Sessions:** ein
+      fruehes Testskript klickte versehentlich auf den Dialog-HINTERGRUND
+      (`#zuordnendlg`, deckt den ganzen Bildschirm ab) statt auf ein
+      Element INNERHALB des Dialogs - das schloss den Dialog unbemerkt,
+      woraufhin nachfolgende simulierte Tastendruecke (eigentlich fuer
+      T/A/S gedacht) ins Hintergrund-RASTER durchschlugen: `a` loeste dort
+      `aktionAussortiert()` auf dem zuletzt per Klick "ausgewaehlten" Pin
+      aus, `s` loeste `aktionStern()` aus - das ist ein ECHTER Pinterest-
+      Seitenaufruf (`src/board.js`), der als Sperrverdacht gewertet wurde
+      und automatisch die bestehende 24h-Notbremse (Feste Regel #5)
+      ausgeloest hat. **Lehre:** beim Testen des Zuordnen-Dialogs PER
+      DESIGN nie `page.keyboard.press()` fuer Buchstaben-Kuerzel verwenden,
+      wenn nicht nach JEDEM einzelnen Druck per
+      `page.locator('#zuordnendlg.offen').isVisible()` bestaetigt wird,
+      dass der Dialog noch offen ist (der globale Handler faengt Buchstaben
+      nur ab, SOLANGE `ZD.offen` true ist - schliesst sich der Dialog
+      unbemerkt, landen weitere Tasten OHNE jede Fehlermeldung im Raster,
+      moeglicherweise mit echten Pinterest-Folgen). Noch sicherer (seit
+      diesem Vorfall der bevorzugte Weg, Nutzer-Vorgabe 2026-12-17): Layout/
+      Bild-Auswahl beim Testen IMMER per `page.evaluate(() =>
+      zdLayoutSetzen(...)/zdBildModusSetzen(...))` direkt aufrufen statt
+      echte Tasten zu simulieren - testet dieselbe Funktion, die der
+      Tastatur-Handler auch aufruft, ohne JEDES Leck-Risiko ins Raster.
+      Zwei betroffene echte Pins (ein `aussortiert`-Flag, der Stern-Pin)
+      sowie ein spaeterer Kollisions-Fall (ZZZTEST-Testpin bekam durch
+      einen echten, zeitgleichen Durchgang des Nutzers zusaetzlich
+      `aussortiert=1`, waehrend mein Test ihn als `verwendet=1` importierte)
+      wurden jeweils einzeln mit dem Nutzer geklaert und manuell korrigiert
+      (`dbMod.memeAussortiertSetzen`/`memeVerwendetSetzen`) - siehe
+      `pinterestSperrStatus` fuer den aktuellen Stand der 24h-Sperre
+      (`db.pinterestEntsperren()` NUR nach expliziter Nutzer-Entscheidung,
+      nie automatisch vor Ablauf, siehe Feste Regel #5).
+    `pm2 restart pinscout-web` fehlerfrei (nur `web.js` geaendert -
+    `public/index.html` wird wie immer direkt von der Platte ausgeliefert,
+    kein Neustart noetig).
 
 ## Weboberflaeche (`public/index.html`)
 
