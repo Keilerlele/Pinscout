@@ -1233,6 +1233,17 @@ eingestuft, bis der Nutzer die Sprache per Sprach-Button manuell bestaetigt
     Lesen bleibt faellig. Ein schon beendeter Tageslauf startet nicht neu,
     wenn die Reserve danach frei wird. Getestet mit Test-DB, nicht live.
 
+38. **Fehlalarm-Sperre durch Board-Kurz-IDs (2026-12-23, echter Vorfall).**
+    "Aehnliche Pins" oeffnete die Detailseite eines zugeordneten Board-Pins
+    mit RSS-Kurz-ID (`e1_...`, siehe #24) - Pinterest liefert dafuer eine
+    leere Seite, das loeste die 24h-Sperre aus. Jetzt nehmen
+    `naechsterZugeordneterFuerAehnliche()`/`naechsterKettenStart()` nur rein
+    numerische IDs, und `geheZuUndPruefen()` lehnt `/pin/e1_` vor dem Aufruf
+    ab (normaler Fehler, keine Sperre; betrifft auch den Stern-Knopf).
+    Neuer Knopf im Sperr-Banner (`POST /api/pinterest/entsperren`, mit
+    Rueckfrage, nie automatisch): hebt die Sperre auf und gibt den
+    abgebrochenen Tageslauf wieder frei; das Tageslimit gilt weiter.
+
 ## Weboberflaeche (`public/index.html`)
 
 Standard-Einstieg ist der **Durchgeh-Modus** (`durchgehenStarten()`, ein Pin

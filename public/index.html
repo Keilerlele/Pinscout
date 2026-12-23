@@ -176,7 +176,7 @@
   #durchgehen_start { background: var(--mint); color: #000; border: none; border-radius: 6px; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
   #sperrbanner { background: var(--coral); color: #fff; font-weight: 600; padding: 10px 16px; font-size: 13.5px; }
   #waechterbanner { background: var(--coral); color: #fff; font-weight: 600; padding: 10px 16px; font-size: 13.5px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  #waechterbanner button { background: #fff; color: var(--coral); border: none; border-radius: 6px; padding: 5px 12px; font-weight: 700; cursor: pointer; font-size: 13px; }
+  #waechterbanner button, #sperrbanner button { background: #fff; color: var(--coral); border: none; border-radius: 6px; padding: 5px 12px; font-weight: 700; cursor: pointer; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -592,7 +592,12 @@ async function kopfLaden() {
   if (d.pinterestSperre && d.pinterestSperre.gesperrt) {
     const bisText = new Date(d.pinterestSperre.bis).toLocaleString('de-DE');
     banner.style.display = 'block';
-    banner.textContent = `⛔ Pinterest-Zugriff gesperrt bis ${bisText} (noch ${d.pinterestSperre.verbleibendMinuten} Min.) - Grund: ${d.pinterestSperre.grund || 'unbekannt'}. Keine automatischen Versuche vor Ablauf.`;
+    banner.textContent = `⛔ Pinterest-Zugriff gesperrt bis ${bisText} (noch ${d.pinterestSperre.verbleibendMinuten} Min.) - Grund: ${d.pinterestSperre.grund || 'unbekannt'}. Keine automatischen Versuche vor Ablauf. `;
+    const knopf = document.createElement('button');
+    knopf.id = 'sperre_aufheben';
+    knopf.textContent = 'Sperre aufheben & weitersuchen';
+    knopf.onclick = () => pinterestEntsperren(d.pinterestSperre.grund || '');
+    banner.appendChild(knopf);
   } else {
     banner.style.display = 'none';
   }
@@ -608,6 +613,18 @@ async function kopfLaden() {
   } else {
     wBanner.style.display = 'none';
   }
+}
+
+async function pinterestEntsperren(grund) {
+  const frage = /\/pin\/e1_/.test(grund)
+    ? 'Diese Sperre war sehr wahrscheinlich ein Fehlalarm. Jetzt aufheben und die Suche weiterlaufen lassen?'
+    : 'Achtung: Pinterest könnte wirklich drosseln. Zu frühes Weitermachen kann dein Konto gefährden. Trotzdem aufheben?';
+  if (!confirm(frage)) return;
+  try {
+    await apiPost('/api/pinterest/entsperren', {});
+    toastZeigen('Sperre aufgehoben ✓ - die Suche geht gleich weiter.', () => {});
+    kopfLaden();
+  } catch (e) { alert('Fehler: ' + e.message); }
 }
 
 async function waechterZuruecksetzen() {

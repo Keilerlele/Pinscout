@@ -109,6 +109,11 @@ function tageslimitFuer(conn, einstellungen) {
 // sie weglassen - dann greifen nur Mindestabstand+Nachher-Pruefung, keine
 // Sperre/kein Tageslimit, da beide in der DB stehen).
 async function geheZuUndPruefen(page, url, { conn, einstellungen, timeout } = {}) {
+  // Kurz-ID aus dem Board-RSS-Feed: Seite waere immer leer und wuerde
+  // faelschlich als Sperre gelten - gar nicht erst aufrufen (2026-12-23).
+  if (/\/pin\/e1_/.test(url)) {
+    throw new Error('Dieser Pin kommt aus dem Board-Feed und hat keine aufrufbare Pinterest-Seite.');
+  }
   if (conn) {
     const sperrStatus = dbMod.pinterestSperrStatus(conn);
     if (sperrStatus.gesperrt) {

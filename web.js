@@ -400,6 +400,16 @@ app.post('/api/einstellungen', (req, res) => {
 // Sammler haelt sonst DAUERHAFT an (kein automatischer Neustart-Versuch,
 // Nutzer-Vorgabe). Nur der Zustand wird zurueckgesetzt, nicht die Zaehler
 // selbst (die verfallen ohnehin mit dem naechsten Stunden-/Minuten-Eimer).
+// Sperre von Hand aufheben (2026-12-23) - nur per Knopf, nie automatisch.
+app.post('/api/pinterest/entsperren', (req, res) => {
+  const vorher = dbMod.pinterestSperrStatus(conn);
+  if (vorher.gesperrt) {
+    dbMod.pinterestEntsperrenPerKnopf(conn);
+    log(`[notbremse] Pinterest-Sperre per Knopf aufgehoben (Grund war: ${vorher.grund}).`);
+  }
+  res.json({ ok: true });
+});
+
 app.post('/api/waechter/zuruecksetzen', (req, res) => {
   dbMod.waechterZuruecksetzen(conn);
   res.json({ ok: true });

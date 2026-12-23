@@ -664,6 +664,14 @@ function pinterestSperren(db, minuten, grund) {
   db.prepare(`UPDATE laufsteuerung SET gesperrt_bis = ?, sperr_grund = ? WHERE id = 1`).run(bis, grund ?? null);
 }
 
+// Knopf im Sperr-Banner (2026-12-23): Sperre von Hand aufheben. Gibt auch den
+// Tageslauf wieder frei, den die Sperre abgebrochen hat - das Tageslimit
+// zaehlt unveraendert weiter.
+function pinterestEntsperrenPerKnopf(db) {
+  pinterestEntsperren(db);
+  db.prepare(`UPDATE laufsteuerung SET letzter_grosser_lauf_tag = NULL WHERE id = 1`).run();
+}
+
 function pinterestEntsperren(db) {
   db.prepare(`UPDATE laufsteuerung SET gesperrt_bis = NULL, sperr_grund = NULL WHERE id = 1`).run();
 }
@@ -1015,6 +1023,11 @@ function begriffeFehlerAlle(db) {
   return nachBegriff;
 }
 
+// 2026-12-23: Board-Pins aus dem RSS-Feed haben nur eine "e1_..."-Kurz-ID,
+// deren Detailseite Pinterest leer ausliefert - das loeste faelschlich die
+// 24h-Sperre aus. Nur rein numerische IDs haben eine Detailseite.
+const NUR_ECHTE_PIN_ID = `pin_id NOT GLOB '*[^0-9]*'`;
+
 // Schritt 4 (2026-10-13): naechster Pin fuer "Aehnliche Pins", ausgeloest
 // von Memes, die der Nutzer bereits zugeordnet hat - NICHT mehr vom Rang
 // innerhalb einer Suche (das war die alte, per quelleAehnlichePinsAktiv
@@ -1025,7 +1038,7 @@ function begriffeFehlerAlle(db) {
 function naechsterZugeordneterFuerAehnliche(db) {
   return db.prepare(`
     SELECT pin_id, suchbegriff FROM pins
-    WHERE verwendet = 1 AND aehnliche_ausgeloest = 0
+    WHERE verwendet = 1 AND aehnliche_ausgeloest = 0 AND ${NUR_ECHTE_PIN_ID}
     ORDER BY entschieden_am DESC LIMIT 1
   `).get();
 }
@@ -1043,7 +1056,7 @@ function aehnlicheAusgeloestSetzen(db, pinId) {
 function naechsterKettenStart(db) {
   return db.prepare(`
     SELECT pin_id, suchbegriff, herzen FROM pins
-    WHERE verwendet = 1 AND ketten_start_benutzt = 0 AND herzen IS NOT NULL
+    WHERE verwendet = 1 AND ketten_start_benutzt = 0 AND herzen IS NOT NULL AND ${NUR_ECHTE_PIN_ID}
     ORDER BY herzen DESC LIMIT 1
   `).get();
 }
@@ -1596,6 +1609,7 @@ module.exports = {
   spracheImBildKorrigieren,
   pinterestSperren,
   pinterestEntsperren,
+  pinterestEntsperrenPerKnopf,
   pinterestSperrStatus,
   letzterBoardImportAm,
   boardImportZeitpunktSetzen,
